@@ -1,6 +1,6 @@
 # REST and integration contracts
 
-Runtime `/v3/api-docs` and exported `openapi.json` define payload validation and authentication. Current IAM JWTs identify accounts; Billing additionally introspects sessions and enforces principal ownership. All financial reads and writes deny delegated users. The internal service credential is independent from user JWTs.
+Runtime `/v3/api-docs` and exported `openapi.json` define payload validation and authentication. Current IAM JWTs identify accounts; Payments additionally introspects sessions and enforces principal ownership. All financial reads and writes deny delegated users. The internal service credential is independent from user JWTs.
 
 | Method | Path | Behavior |
 | --- | --- | --- |
@@ -26,8 +26,8 @@ The initial product is the single SmartGN device plus installation bundle; its c
 
 ## Internal contracts
 
-- POST `/internal/v1/payments/confirmations`: orderId and providerReference. Billing re-verifies the referenced provider evidence, amount and order; `confirmed:true` supplied by a browser is not proof.
-- GET `/internal/v1/accounts/{id}/entitlements`: accountId, proActive, plan and periodEndsAt. Reads only Billing data and does not call IAM, preventing authorization callback loops.
+- POST `/internal/v1/payments/confirmations`: orderId and providerReference. Payments re-verifies the referenced provider evidence, amount and order; `confirmed:true` supplied by a browser is not proof.
+- GET `/internal/v1/accounts/{id}/entitlements`: accountId, proActive, plan and periodEndsAt. Reads only Payments data and does not call IAM, preventing authorization callback loops.
 - POST `/internal/v1/events`: envelope event_id,event_type,aggregate_id,correlation_id,payload. Installation's existing publisher may encode payload as a JSON string; the receiver also accepts a JSON object.
 - POST `/internal/v1/technical-visits/completions`: controlled Support bridge with eventId,visitId,accountId,meterId,completedAt,cost. The main event is TechnicalVisitCompleted; the bridge shares its deduplication and coverage path.
 - Local-only POST `/internal/v1/local-provider/cards`: providerToken,accountId,brand,lastFour,recurringAuthorized,nextStatus. Establishes controlled provider ownership evidence.
@@ -39,6 +39,6 @@ A repeated event ID with different business content is a conflict. Repeated visi
 
 ## Fiscal states
 
-PENDING_CONFIGURATION means no document has been generated. ISSUED_TEST means XML/PDF exist with a test certificate. SUBMITTED retains the provider ticket. LOCAL_ACCEPTED identifies the local tax double only; TEST_ACCEPTED/TEST_OBSERVED/TEST_REJECTED identify beta results. A transport failure retains retry state and the same signed summary; a SOAP rejection stores its code/description for regularization. No state claims productive SUNAT validity. Production fiscal identity/certificates and merchant Niubiz contracts remain external prerequisites.
+PENDING_CONFIGURATION means no document has been generated. ISSUED_TEST means XML/PDF exist with a test certificate. SUBMITTED retains the provider ticket. LOCAL_ACCEPTED identifies the local tax double only; TEST_ACCEPTED/TEST_OBSERVED/TEST_REJECTED identify beta results. A transport failure retains retry state and the same signed summary; a SOAP rejection stores its code/description for regularization. No state claims productive SUNAT validity. Niubiz checkout uses Sandbox credentials and test cards. The isolated local payment adapter is used for automated tests without external credentials.
 
-CoverageCalculated is delivered durably to Support's `/internal/v1/events` when SUPPORT_BASE_URL is configured. HTTP and MQTT have independent receipts and stable event IDs. Non-financial Support lifecycle events are ignored by Billing.
+CoverageCalculated is delivered durably to Support's `/internal/v1/events` when SUPPORT_BASE_URL is configured. HTTP and MQTT have independent receipts and stable event IDs. Non-financial Support lifecycle events are ignored by Payments.

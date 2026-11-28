@@ -15,14 +15,14 @@ import java.util.*;
 @Profile("local")
 public class SessionController {
     private static final String LOCAL_CHECKOUT_ACTION = "SMARTGN_LOCAL_CHECKOUT";
-    private final BillingService service;
+    private final PaymentsService service;
 
     private final NiubizSandbox sandbox;
     private final LocalPaymentGateway localGateway;
     private final boolean browserSimulationEnabled;
 
     public SessionController(
-            BillingService service, NiubizSandbox sandbox, LocalPaymentGateway localGateway,
+            PaymentsService service, NiubizSandbox sandbox, LocalPaymentGateway localGateway,
             @Value("${LOCAL_BROWSER_CHECKOUT_ENABLED:false}") boolean browserSimulationEnabled) {
         this.service = service;
         this.sandbox = sandbox;
@@ -57,13 +57,13 @@ public class SessionController {
             return sandbox.authorize(id, order, body.transactionToken(), service);
         }
         if (!"INITIAL".equals(order.get("reason"))) {
-            throw BillingService.error(HttpStatus.CONFLICT, "Only initial purchases use the local checkout");
+            throw PaymentsService.error(HttpStatus.CONFLICT, "Only initial purchases use the local checkout");
         }
         if ("CONFIRMED".equals(order.get("status"))) {
             return order;
         }
         if (!"PENDING".equals(order.get("status"))) {
-            throw BillingService.error(HttpStatus.CONFLICT, "The local checkout order is not pending");
+            throw PaymentsService.error(HttpStatus.CONFLICT, "The local checkout order is not pending");
         }
         String reference = "local-browser-" + id;
         localGateway.fixture(reference, id, "CONFIRMED", (BigDecimal) order.get("amount"));

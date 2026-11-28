@@ -14,8 +14,12 @@ if(-not (Test-Path .local/tax.p12)){
 }
 $env:MQTT_PASSWORD=$settings['MQTT_PASSWORD'];$env:MQTT_SUPPORT_PASSWORD=$settings['MQTT_SUPPORT_PASSWORD'];$env:MQTT_INSTALLATION_PASSWORD=$settings['MQTT_INSTALLATION_PASSWORD']
 if(-not (Test-Path .local/mqtt/passwords)){
- docker run --rm --user 0:0 -e MQTT_PASSWORD -e MQTT_SUPPORT_PASSWORD -e MQTT_INSTALLATION_PASSWORD -v "${PWD}/.local/mqtt:/config" --entrypoint sh eclipse-mosquitto:2 -c 'mosquitto_passwd -b -c /tmp/passwords billing-service "$MQTT_PASSWORD" && mosquitto_passwd -b /tmp/passwords support-service "$MQTT_SUPPORT_PASSWORD" && mosquitto_passwd -b /tmp/passwords installation-service "$MQTT_INSTALLATION_PASSWORD" && cp /tmp/passwords /config/passwords && chmod 644 /config/passwords'
+ docker run --rm --user 0:0 -e MQTT_PASSWORD -e MQTT_SUPPORT_PASSWORD -e MQTT_INSTALLATION_PASSWORD -v "${PWD}/.local/mqtt:/config" --entrypoint sh eclipse-mosquitto:2 -c 'mosquitto_passwd -b -c /tmp/passwords payments-service "$MQTT_PASSWORD" && mosquitto_passwd -b /tmp/passwords support-service "$MQTT_SUPPORT_PASSWORD" && mosquitto_passwd -b /tmp/passwords installation-service "$MQTT_INSTALLATION_PASSWORD" && cp /tmp/passwords /config/passwords && chmod 644 /config/passwords'
  if($LASTEXITCODE -ne 0){throw 'Broker credentials generation failed'}
+}
+elseif(-not (Select-String -LiteralPath .local/mqtt/passwords -Pattern '^payments-service:' -Quiet)){
+ docker run --rm --user 0:0 -e MQTT_PASSWORD -v "${PWD}/.local/mqtt:/config" --entrypoint sh eclipse-mosquitto:2 -c 'cp /config/passwords /tmp/passwords && mosquitto_passwd -b /tmp/passwords payments-service "$MQTT_PASSWORD" && cp /tmp/passwords /config/passwords && chmod 644 /config/passwords'
+ if($LASTEXITCODE -ne 0){throw 'Payments broker credential migration failed'}
 }
 @'
 listener 1883
@@ -27,7 +31,7 @@ persistence_location /mosquitto/data/
 log_dest stdout
 '@ | Set-Content .local/mqtt/mosquitto.conf
 @'
-user billing-service
+user payments-service
 topic write smartgn/events/payments/#
 topic read smartgn/events/installation/#
 topic read smartgn/events/support/#

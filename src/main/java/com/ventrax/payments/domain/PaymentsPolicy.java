@@ -4,8 +4,8 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.*;
 
-public final class BillingPolicy {
-    private BillingPolicy() {}
+public final class PaymentsPolicy {
+    private PaymentsPolicy() {}
 
     public static BigDecimal money(BigDecimal value) {
         if (value == null || value.signum() < 0 || value.scale() > 2)

@@ -13,17 +13,17 @@ import java.util.*;
 public class PaymentJobWorker {
     private final JdbcTemplate db;
     private final PaymentGateway gateway;
-    private final BillingService billing;
+    private final PaymentsService payments;
     private final PaymentOperations operations;
 
     public PaymentJobWorker(
             JdbcTemplate db,
             PaymentGateway gateway,
-            BillingService billing,
+            PaymentsService payments,
             PaymentOperations operations) {
         this.db = db;
         this.gateway = gateway;
-        this.billing = billing;
+        this.payments = payments;
         this.operations = operations;
     }
 
@@ -40,7 +40,7 @@ public class PaymentJobWorker {
                         claim);
         for (var j : jobs)
             try {
-                var o = billing.order((UUID) j.get("order_id"));
+                var o = payments.order((UUID) j.get("order_id"));
                 var result =
                         gateway.charge(
                                 (UUID) j.get("id"),
@@ -48,7 +48,7 @@ public class PaymentJobWorker {
                                 (BigDecimal) o.get("amount"),
                                 operations.token((UUID) j.get("method_id")),
                                 o.get("requested_period_start") != null);
-                billing.confirm((UUID) o.get("id"), result.reference());
+                payments.confirm((UUID) o.get("id"), result.reference());
                 db.update(
                         "UPDATE payment_jobs SET"
                                 + " status=?,provider_reference=?,available_at=now()+interval '15"

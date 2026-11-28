@@ -12,17 +12,17 @@ import java.time.Instant;
 import java.util.*;
 
 @RestController
-public class BillingController {
-    private final BillingService service;
+public class PaymentsController {
+    private final PaymentsService service;
 
     private final BigDecimal technicalBase;
 
-    public BillingController(
-            BillingService service,
+    public PaymentsController(
+            PaymentsService service,
             @org.springframework.beans.factory.annotation.Value("${smartgn.technical-base-price}")
                     BigDecimal technicalBase) {
         this.service = service;
-        this.technicalBase = com.ventrax.payments.domain.BillingPolicy.money(technicalBase);
+        this.technicalBase = com.ventrax.payments.domain.PaymentsPolicy.money(technicalBase);
     }
 
     public record Checkout(

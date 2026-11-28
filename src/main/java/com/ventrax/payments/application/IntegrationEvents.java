@@ -10,13 +10,13 @@ import java.util.*;
 
 @Service
 public class IntegrationEvents {
-    private final BillingService billing;
+    private final PaymentsService payments;
     private final JdbcTemplate db;
     private final tools.jackson.databind.ObjectMapper json =
             new tools.jackson.databind.ObjectMapper();
 
-    public IntegrationEvents(BillingService billing, JdbcTemplate db) {
-        this.billing = billing;
+    public IntegrationEvents(PaymentsService payments, JdbcTemplate db) {
+        this.payments = payments;
         this.db = db;
     }
 
@@ -53,14 +53,14 @@ public class IntegrationEvents {
                                 aggregate,
                                 account)
                         .isEmpty())
-                    throw BillingService.error(
+                    throw PaymentsService.error(
                             HttpStatus.CONFLICT,
                             "Completed installation does not match a paid purchase");
-                billing.installed(
+                payments.installed(
                         id,
                         account,
                         Instant.parse(required(payload, "completedAt")),
-                        BillingService.hash(
+                        PaymentsService.hash(
                                 type
                                         + "|"
                                         + aggregate
@@ -71,7 +71,7 @@ public class IntegrationEvents {
                 UUID visit = UUID.fromString(required(payload, "visitId"));
                 if (!aggregate.equals(visit))
                     throw new IllegalArgumentException("Visit aggregate mismatch");
-                billing.visit(
+                payments.visit(
                         id,
                         visit,
                         UUID.fromString(required(payload, "accountId")),

@@ -44,7 +44,7 @@ class DatabaseTest {
         var gateway = new com.ventrax.payments.adapter.LocalPaymentGateway(db);
         gateway.fixture("verified-" + order, order, "CONFIRMED", amount);
         var service =
-                new com.ventrax.payments.application.BillingService(
+                new com.ventrax.payments.application.PaymentsService(
                         db,
                         gateway,
                         "http://127.0.0.1:1",
@@ -81,7 +81,7 @@ class DatabaseTest {
     @Test
     void delegatedIdentityCannotManageFinancialResources() {
         var service =
-                new com.ventrax.payments.application.BillingService(
+                new com.ventrax.payments.application.PaymentsService(
                         db,
                         new com.ventrax.payments.adapter.LocalPaymentGateway(db),
                         "http://127.0.0.1:1",
@@ -176,8 +176,8 @@ class DatabaseTest {
         assertEquals(100, numbers.size());
     }
 
-    private com.ventrax.payments.application.BillingService service() {
-        return new com.ventrax.payments.application.BillingService(
+    private com.ventrax.payments.application.PaymentsService service() {
+        return new com.ventrax.payments.application.PaymentsService(
                 db,
                 new com.ventrax.payments.adapter.LocalPaymentGateway(db),
                 "http://127.0.0.1:1",
@@ -384,7 +384,7 @@ class DatabaseTest {
     @Test
     void moneyScaleDoesNotChangeVisitReceiptAndLegacyReceiptsRemainValid() {
         var service =
-                new com.ventrax.payments.application.BillingService(
+                new com.ventrax.payments.application.PaymentsService(
                         db,
                         new com.ventrax.payments.adapter.LocalPaymentGateway(db),
                         "http://127.0.0.1:1",
@@ -423,7 +423,7 @@ class DatabaseTest {
                             return null;
                         });
         String legacy =
-                com.ventrax.payments.application.BillingService.hash(
+                com.ventrax.payments.application.PaymentsService.hash(
                         visit + "|" + account + "|" + meter + "|" + at + "|20");
         db.update(
                 "update billing.integration_inbox set fingerprint=? where event_id=?",

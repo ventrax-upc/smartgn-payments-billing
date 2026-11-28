@@ -51,14 +51,14 @@ public class LocalFixtureController {
                             + " local_provider_cards.brand=excluded.brand AND"
                             + " local_provider_cards.last_four=excluded.last_four AND"
                             + " local_provider_cards.recurring_authorized=excluded.recurring_authorized",
-                        com.ventrax.payments.application.BillingService.hash(r.providerToken()),
+                        com.ventrax.payments.application.PaymentsService.hash(r.providerToken()),
                         r.accountId(),
                         r.brand(),
                         r.lastFour(),
                         r.recurringAuthorized(),
                         r.nextStatus());
         if (updated == 0)
-            throw com.ventrax.payments.application.BillingService.error(
+            throw com.ventrax.payments.application.PaymentsService.error(
                     org.springframework.http.HttpStatus.CONFLICT,
                     "Provider token identity conflicts with existing evidence");
     }

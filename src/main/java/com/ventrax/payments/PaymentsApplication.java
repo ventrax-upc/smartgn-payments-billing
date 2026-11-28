@@ -9,8 +9,8 @@ import org.springframework.scheduling.annotation.EnableScheduling;
                 org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
                         .class)
 @EnableScheduling
-public class BillingApplication {
+public class PaymentsApplication {
     public static void main(String[] args) {
-        SpringApplication.run(BillingApplication.class, args);
+        SpringApplication.run(PaymentsApplication.class, args);
     }
 }

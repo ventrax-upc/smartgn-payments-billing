@@ -1,6 +1,6 @@
 package com.ventrax.payments.adapter;
 
-import com.ventrax.payments.application.BillingService;
+import com.ventrax.payments.application.PaymentsService;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -18,7 +18,7 @@ public class RenewalWorker {
 
     public RenewalWorker(JdbcTemplate db, @Value("${smartgn.pro-price}") BigDecimal price) {
         this.db = db;
-        this.price = com.ventrax.payments.domain.BillingPolicy.money(price);
+        this.price = com.ventrax.payments.domain.PaymentsPolicy.money(price);
     }
 
     @Scheduled(fixedDelay = 30000)
@@ -50,7 +50,7 @@ public class RenewalWorker {
                     a,
                     price,
                     key,
-                    BillingService.hash(key));
+                    PaymentsService.hash(key));
             db.update(
                     "UPDATE payment_orders SET method_id=(SELECT method_id FROM subscriptions WHERE"
                             + " account_id=?),requested_period_start=? WHERE id=?",

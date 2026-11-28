@@ -10,7 +10,7 @@ from datetime import datetime,timezone,timedelta
 import json,uuid,secrets,time,subprocess,os
 from mqtt_test_client import Mqtt5
 settings=dict(line.split('=',1) for line in Path('.env').read_text().splitlines() if '=' in line and not line.startswith('#'))
-BASE=os.environ.get('BILLING_SMOKE_URL','http://localhost:28083');IAM='http://localhost:18080';INST='http://localhost:18081';DELIVERY='http://localhost:18091'
+BASE=os.environ.get('PAYMENTS_SMOKE_URL','http://localhost:28083');IAM='http://localhost:18080';INST='http://localhost:18081';DELIVERY='http://localhost:18091'
 internal={'Authorization':'Bearer '+settings['INTERNAL_SERVICE_TOKEN']}
 checks=[]
 def call(method,path,body=None,headers=None,base=BASE,expected=200):
@@ -49,17 +49,17 @@ def activate(email,password):
  return {'Authorization':'Bearer '+response.get('token',response.get('accessToken',''))}
 
 for base in (BASE,IAM,INST):eventually(lambda b=base:call('GET','/actuator/health',base=b).get('status')=='UP')
-check('Billing, IAM and Installation healthy')
+check('Payments, IAM and Installation healthy')
 call('GET','/api/v1/payments/history',expected=401);call('GET','/internal/v1/accounts/'+str(uuid.uuid4())+'/entitlements',expected=401)
 check('Financial and private APIs reject anonymous requests')
 m=Mqtt5('localhost',1885,'installation-service','invalid-password');check('Broker rejects invalid service credentials',m.reason>=128);m.close()
 m=Mqtt5('localhost',1885,'installation-service',settings['MQTT_INSTALLATION_PASSWORD']);check('Broker denies cross-context publication',m.publish('smartgn/events/support/forbidden',{'test':True})>=128);m.close()
 
 email='billing-'+uuid.uuid4().hex+'@example.test'
-r=call('POST','/api/v1/installations',{'contact':{'name':'Billing Test','email':email,'phone':'999999999'},'address':'Lima LOCAL TEST'},base=INST,expected=201)
+r=call('POST','/api/v1/installations',{'contact':{'name':'Payments Test','email':email,'phone':'999999999'},'address':'Lima LOCAL TEST'},base=INST,expected=201)
 installation=r['id'];key=str(uuid.uuid4());secret=secrets.token_urlsafe(32)
 checkout_headers={'Idempotency-Key':key,'X-Checkout-Secret':secret}
-body={'installationId':installation,'email':email,'firstName':'Billing','lastName':'Test'}
+body={'installationId':installation,'email':email,'firstName':'Payments','lastName':'Test'}
 order=call('POST','/api/v1/checkout/orders',body,checkout_headers,expected=201);oid=order['id']
 check('Real provisional Installation checkout calculates PEN 250',float(order['amount'])==250)
 repeat=call('POST','/api/v1/checkout/orders',body,checkout_headers,expected=201);check('Checkout replay returns one order',repeat['id']==oid)
@@ -94,10 +94,10 @@ check('Provider ownership proof, encrypted storage and default card work',sql("S
 pro=call('POST','/api/v1/subscriptions/pro',{'paymentMethodId':card,'autoRenew':True},{**auth,'Idempotency-Key':str(uuid.uuid4())})
 eventually(lambda:call('GET','/api/v1/subscriptions/me',headers=auth).get('proActive'))
 check('Pro activates only after durable local-provider debit verification')
-property_record=call('POST','/api/v1/properties',{'name':'Billing Pro test','address':'Lima LOCAL TEST','propertyType':'HOUSE'},auth,base=INST,expected=201)
+property_record=call('POST','/api/v1/properties',{'name':'Payments Pro test','address':'Lima LOCAL TEST','propertyType':'HOUSE'},auth,base=INST,expected=201)
 point=call('POST','/api/v1/properties/'+property_record['id']+'/supply-points',{'serialNumber':'billing-'+uuid.uuid4().hex,'locationName':'Kitchen'},auth,base=INST,expected=201)
 authorization=call('POST','/internal/v1/authorizations/check',{'accountId':account,'meterId':point['id'],'function':'USE_REPORTS','requiresPro':True},internal,base=IAM)
-check('Real IAM authorization resolves current Pro from Billing',authorization['allowed'])
+check('Real IAM authorization resolves current Pro from Payments',authorization['allowed'])
 
 # Pro coverage is evaluated at effective completion, and a replay cannot create another charge.
 visit=str(uuid.uuid4());completed=datetime.now(timezone.utc).isoformat();support_event={'event_id':str(uuid.uuid4()),'event_type':'TechnicalVisitCompleted','aggregate_id':visit,'correlation_id':str(uuid.uuid4()),'payload':{'visitId':visit,'accountId':account,'meterId':str(uuid.uuid4()),'completedAt':completed,'cost':78.50}}
@@ -125,9 +125,9 @@ call('POST','/internal/v1/technical-visits/completions',uncertain_payload,intern
 uncertain_order=call('GET','/api/v1/technical-statements/'+uncertain_visit,headers=auth)['order_id']
 operation=call('POST','/api/v1/payments/orders/'+uncertain_order+'/pay',{'paymentMethodId':card},auth)['operationId']
 eventually(lambda:call('GET','/api/v1/payments/orders/'+uncertain_order,headers=auth)['status']=='UNKNOWN')
-subprocess.run(['docker','compose','-f','compose.integration.yml','restart','billing'],check=True,capture_output=True)
+subprocess.run(['docker','compose','-f','compose.integration.yml','restart','payments'],check=True,capture_output=True)
 eventually(lambda:call('GET','/actuator/health')['status']=='UP')
-check('Uncertain payment remains unresolved after Billing restart',call('GET','/api/v1/payments/orders/'+uncertain_order,headers=auth)['status']=='UNKNOWN')
+check('Uncertain payment remains unresolved after Payments restart',call('GET','/api/v1/payments/orders/'+uncertain_order,headers=auth)['status']=='UNKNOWN')
 call('POST','/internal/v1/local-provider/results',{'reference':'local-'+operation,'orderId':uncertain_order,'status':'CONFIRMED','amount':37.90},internal)
 eventually(lambda:call('GET','/api/v1/payments/orders/'+uncertain_order,headers=auth)['status']=='CONFIRMED')
 check('Reconciliation after restart confirms one debit',sql("SELECT count(*) FROM billing.payment_transactions WHERE order_id='"+uncertain_order+"'")=='1')
@@ -148,7 +148,7 @@ check('Unlinking a card preserves masked history and disables auto-renewal',any(
 # Password mutation invalidates the same JWT on its next use through IAM introspection.
 call('POST','/api/v1/auth/change-password',{'currentPassword':password,'newPassword':'Changed-'+secrets.token_hex(12)},auth,base=IAM,expected=204)
 call('GET','/api/v1/payments/history',headers=auth,expected=401)
-check('Real IAM session revocation is enforced by Billing')
+check('Real IAM session revocation is enforced by Payments')
 check('Outbox messages were acknowledged by a real broker',int(sql('SELECT count(*) FROM billing.outbox WHERE mqtt_published_at IS NOT NULL'))>0)
 Path('.local/smoke-results.json').write_text(json.dumps({'checks':checks,'count':len(checks),'provider':'LOCAL_TEST_DOUBLE','tax':'LOCAL_TEST_DOUBLE','completionEvents':'CONTROLLED_FIXTURES'},indent=2))
 print('ALL',len(checks),'CHECKS PASSED',flush=True)

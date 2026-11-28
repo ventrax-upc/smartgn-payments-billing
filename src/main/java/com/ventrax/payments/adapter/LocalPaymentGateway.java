@@ -1,7 +1,7 @@
 package com.ventrax.payments.adapter;
 
 import com.ventrax.payments.application.*;
-import com.ventrax.payments.domain.BillingPolicy;
+import com.ventrax.payments.domain.PaymentsPolicy;
 
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
@@ -27,8 +27,8 @@ public class LocalPaymentGateway implements PaymentGateway {
                 || ref.length() > 200
                 || ref.isBlank()
                 || !Set.of("CONFIRMED", "DECLINED", "UNKNOWN").contains(status))
-            throw BillingService.error(HttpStatus.BAD_REQUEST, "Invalid provider fixture");
-        BillingPolicy.money(amount);
+            throw PaymentsService.error(HttpStatus.BAD_REQUEST, "Invalid provider fixture");
+        PaymentsPolicy.money(amount);
         db.queryForList("SELECT pg_advisory_xact_lock(hashtextextended(?,0))", "provider:" + ref);
         var old = db.queryForList("SELECT * FROM local_provider_results WHERE reference=?", ref);
         if (!old.isEmpty()) {
@@ -36,7 +36,7 @@ public class LocalPaymentGateway implements PaymentGateway {
             if (!order.equals(r.get("order_id"))
                     || amount.compareTo((BigDecimal) r.get("amount")) != 0
                     || (!"UNKNOWN".equals(r.get("status")) && !status.equals(r.get("status"))))
-                throw BillingService.error(HttpStatus.CONFLICT, "Provider fixture conflict");
+                throw PaymentsService.error(HttpStatus.CONFLICT, "Provider fixture conflict");
         }
         db.update(
                 "INSERT INTO local_provider_results(reference,order_id,status,amount,confirmed_at)"
@@ -62,10 +62,10 @@ public class LocalPaymentGateway implements PaymentGateway {
                         .findFirst()
                         .orElseThrow(
                                 () ->
-                                        BillingService.error(
+                                        PaymentsService.error(
                                                 HttpStatus.CONFLICT, "Unverified provider result"));
         if (amount.compareTo((BigDecimal) row.get("amount")) != 0)
-            throw BillingService.error(HttpStatus.CONFLICT, "Provider amount mismatch");
+            throw PaymentsService.error(HttpStatus.CONFLICT, "Provider amount mismatch");
         return new Result(
                 ref,
                 row.get("status").toString(),
@@ -82,13 +82,13 @@ public class LocalPaymentGateway implements PaymentGateway {
                         .queryForList(
                                 "SELECT * FROM local_provider_cards WHERE token_hash=? AND"
                                         + " account_id=?",
-                                BillingService.hash(token),
+                                PaymentsService.hash(token),
                                 account)
                         .stream()
                         .findFirst()
                         .orElseThrow(
                                 () ->
-                                        BillingService.error(
+                                        PaymentsService.error(
                                                 HttpStatus.FORBIDDEN,
                                                 "Provider token ownership not verified"));
         return new CardProof(
@@ -109,9 +109,9 @@ public class LocalPaymentGateway implements PaymentGateway {
         var c =
                 db.queryForMap(
                         "SELECT * FROM local_provider_cards WHERE token_hash=?",
-                        BillingService.hash(token));
+                        PaymentsService.hash(token));
         if (recurring && !(boolean) c.get("recurring_authorized"))
-            throw BillingService.error(HttpStatus.CONFLICT, "Recurring consent missing");
+            throw PaymentsService.error(HttpStatus.CONFLICT, "Recurring consent missing");
         fixture(ref, order, c.get("next_status").toString(), amount);
         return verify(ref, order, amount);
     }

@@ -9,11 +9,11 @@ import java.util.*;
 
 @RestController
 public class SubscriptionController {
-    private final BillingService billing;
+    private final PaymentsService payments;
     private final JdbcTemplate db;
 
-    public SubscriptionController(BillingService billing, JdbcTemplate db) {
-        this.billing = billing;
+    public SubscriptionController(PaymentsService payments, JdbcTemplate db) {
+        this.payments = payments;
         this.db = db;
     }
 
@@ -35,7 +35,7 @@ public class SubscriptionController {
     @PatchMapping("/api/v1/subscriptions/me/renewal")
     public void renewal(
             @RequestAttribute("actor") IdentityPort.Account actor, @RequestBody Renewal r) {
-        UUID account = billing.principal(actor);
+        UUID account = payments.principal(actor);
         if (r.autoRenew()
                 && db.queryForList(
                                 "SELECT s.account_id FROM subscriptions s JOIN payment_methods m ON"
@@ -43,16 +43,16 @@ public class SubscriptionController {
                                         + " m.recurring_authorized",
                                 account)
                         .isEmpty())
-            throw BillingService.error(
+            throw PaymentsService.error(
                     org.springframework.http.HttpStatus.CONFLICT,
                     "Authorized recurring method required");
         com.ventrax.payments.configuration.Trace.audit(db, account, "AUTO_RENEW_CHANGED", account);
         if (db.update(
                         "UPDATE subscriptions SET auto_renew=? WHERE account_id=?",
                         r.autoRenew(),
-                        billing.principal(actor))
+                        payments.principal(actor))
                 == 0)
-            throw BillingService.error(
+            throw PaymentsService.error(
                     org.springframework.http.HttpStatus.CONFLICT, "Subscription not initialized");
     }
 
@@ -72,12 +72,12 @@ public class SubscriptionController {
                 .queryForList(
                         "SELECT * FROM coverage_decisions WHERE visit_id=? AND account_id=?",
                         id,
-                        billing.principal(actor))
+                        payments.principal(actor))
                 .stream()
                 .findFirst()
                 .orElseThrow(
                         () ->
-                                BillingService.error(
+                                PaymentsService.error(
                                         org.springframework.http.HttpStatus.NOT_FOUND,
                                         "Statement not found"));
     }
@@ -85,6 +85,6 @@ public class SubscriptionController {
     @GetMapping("/api/v1/payments/orders/{id}")
     public Object order(
             @RequestAttribute("actor") IdentityPort.Account actor, @PathVariable UUID id) {
-        return billing.safeOrder(id, null, actor);
+        return payments.safeOrder(id, null, actor);
     }
 }
