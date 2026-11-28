@@ -13,36 +13,36 @@ import java.util.*;
 @Service
 public class PaymentOperations {
     private final JdbcTemplate db;
-    private final BillingService billing;
+    private final PaymentsService payments;
     private final TokenProtector tokens;
 
-    public PaymentOperations(JdbcTemplate db, BillingService billing, TokenProtector tokens) {
+    public PaymentOperations(JdbcTemplate db, PaymentsService payments, TokenProtector tokens) {
         this.db = db;
-        this.billing = billing;
+        this.payments = payments;
         this.tokens = tokens;
     }
 
     @Transactional
     public Object pay(IdentityPort.Account actor, UUID order, UUID method) {
-        UUID a = billing.principal(actor);
+        UUID a = payments.principal(actor);
         db.queryForList("SELECT pg_advisory_xact_lock(hashtextextended(?,0))", a.toString());
-        var o = billing.order(order);
+        var o = payments.order(order);
         if (!a.equals(o.get("account_id")))
-            throw BillingService.error(HttpStatus.FORBIDDEN, "Order is not owned");
-        if ("CONFIRMED".equals(o.get("status"))) return billing.safeOrder(order, null, actor);
+            throw PaymentsService.error(HttpStatus.FORBIDDEN, "Order is not owned");
+        if ("CONFIRMED".equals(o.get("status"))) return payments.safeOrder(order, null, actor);
         if (db.queryForList(
                         "SELECT id FROM payment_methods WHERE id=? AND account_id=? AND active",
                         method,
                         a)
-                .isEmpty()) throw BillingService.error(HttpStatus.FORBIDDEN, "Card is not owned");
+                .isEmpty()) throw PaymentsService.error(HttpStatus.FORBIDDEN, "Card is not owned");
         var existing = db.queryForList("SELECT * FROM payment_jobs WHERE order_id=?", order);
         if (!existing.isEmpty()) {
             var j = existing.getFirst();
             if (!method.equals(j.get("method_id")))
-                throw BillingService.error(
+                throw PaymentsService.error(
                         HttpStatus.CONFLICT, "Payment already assigned to another method");
             if ("DECLINED".equals(j.get("status")))
-                throw BillingService.error(
+                throw PaymentsService.error(
                         HttpStatus.CONFLICT, "Declined operation; use the explicit retry endpoint");
             return Map.of("operationId", j.get("id"), "status", j.get("status"));
         }
@@ -59,32 +59,32 @@ public class PaymentOperations {
 
     @Transactional
     public Object retry(IdentityPort.Account actor, UUID order, UUID method, String key) {
-        UUID a = billing.principal(actor);
+        UUID a = payments.principal(actor);
         if (key == null || key.isBlank() || key.length() > 200)
-            throw BillingService.error(HttpStatus.BAD_REQUEST, "Idempotency key required");
+            throw PaymentsService.error(HttpStatus.BAD_REQUEST, "Idempotency key required");
         db.queryForList("SELECT pg_advisory_xact_lock(hashtextextended(?,0))", a.toString());
-        var o = billing.order(order);
+        var o = payments.order(order);
         if (!a.equals(o.get("account_id")))
-            throw BillingService.error(HttpStatus.FORBIDDEN, "Order is not owned");
+            throw PaymentsService.error(HttpStatus.FORBIDDEN, "Order is not owned");
         var jobs = db.queryForList("SELECT * FROM payment_jobs WHERE order_id=?", order);
         UUID operation =
                 UUID.nameUUIDFromBytes(
                         (order + ":" + key).getBytes(java.nio.charset.StandardCharsets.UTF_8));
         if (!jobs.isEmpty() && operation.equals(jobs.getFirst().get("id"))) {
             if (!method.equals(jobs.getFirst().get("method_id")))
-                throw BillingService.error(HttpStatus.CONFLICT, "Retry key conflicts with method");
+                throw PaymentsService.error(HttpStatus.CONFLICT, "Retry key conflicts with method");
             return Map.of("operationId", operation, "status", jobs.getFirst().get("status"));
         }
         if (!"DECLINED".equals(o.get("status"))
                 || jobs.isEmpty()
                 || !"DECLINED".equals(jobs.getFirst().get("status")))
-            throw BillingService.error(
+            throw PaymentsService.error(
                     HttpStatus.CONFLICT, "Only a verified final decline can be retried");
         if (db.queryForList(
                         "SELECT id FROM payment_methods WHERE id=? AND account_id=? AND active",
                         method,
                         a)
-                .isEmpty()) throw BillingService.error(HttpStatus.FORBIDDEN, "Card is not owned");
+                .isEmpty()) throw PaymentsService.error(HttpStatus.FORBIDDEN, "Card is not owned");
         db.update(
                 "UPDATE payment_jobs SET"
                     + " id=?,method_id=?,status='PENDING',provider_reference=NULL,available_at=now(),lease_until=NULL"

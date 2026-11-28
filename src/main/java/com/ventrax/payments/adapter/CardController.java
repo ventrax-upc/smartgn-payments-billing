@@ -16,13 +16,13 @@ import javax.crypto.spec.*;
 
 @RestController
 public class CardController {
-    private final BillingService service;
+    private final PaymentsService service;
     private final JdbcTemplate db;
     private final PaymentGateway provider;
     private final TokenProtector tokens;
 
     public CardController(
-            BillingService service,
+            PaymentsService service,
             JdbcTemplate db,
             PaymentGateway provider,
             TokenProtector tokens) {
@@ -45,7 +45,7 @@ public class CardController {
         var proof = provider.card(r.providerToken(), account);
         if ((r.brand() != null && !r.brand().equals(proof.brand()))
                 || (r.lastFour() != null && !r.lastFour().equals(proof.lastFour())))
-            throw BillingService.error(
+            throw PaymentsService.error(
                     org.springframework.http.HttpStatus.CONFLICT,
                     "Provider card metadata mismatch");
         db.queryForList("SELECT pg_advisory_xact_lock(hashtextextended(?,0))", account.toString());
@@ -53,7 +53,7 @@ public class CardController {
                 db.queryForList(
                         "SELECT id FROM payment_methods WHERE token_hash=? AND account_id=? AND"
                                 + " active",
-                        BillingService.hash(r.providerToken()),
+                        PaymentsService.hash(r.providerToken()),
                         account);
         if (!existing.isEmpty())
             return Map.of("id", existing.getFirst().get("id"), "testMode", proof.testMode());
@@ -64,7 +64,7 @@ public class CardController {
                 id,
                 account,
                 tokens.protect(r.providerToken()),
-                BillingService.hash(r.providerToken()),
+                PaymentsService.hash(r.providerToken()),
                 proof.brand(),
                 proof.lastFour(),
                 proof.recurringAuthorized());
@@ -91,7 +91,7 @@ public class CardController {
                         id,
                         a)
                 .isEmpty())
-            throw BillingService.error(
+            throw PaymentsService.error(
                     org.springframework.http.HttpStatus.NOT_FOUND, "Card unavailable");
         db.update("UPDATE payment_methods SET is_default=false WHERE account_id=?", a);
         db.update("UPDATE payment_methods SET is_default=true WHERE id=?", id);
@@ -109,7 +109,7 @@ public class CardController {
                                 + " ('PENDING','UNKNOWN')",
                         id)
                 .isEmpty())
-            throw BillingService.error(
+            throw PaymentsService.error(
                     org.springframework.http.HttpStatus.CONFLICT, "Card has an unresolved payment");
         com.ventrax.payments.configuration.Trace.audit(db, a, "CARD_UNLINKED", id);
         if (db.update(
@@ -118,7 +118,7 @@ public class CardController {
                         id,
                         a)
                 == 0)
-            throw BillingService.error(
+            throw PaymentsService.error(
                     org.springframework.http.HttpStatus.NOT_FOUND, "Card unavailable");
         db.update(
                 "UPDATE subscriptions SET auto_renew=false WHERE account_id=? AND method_id=?",

@@ -18,14 +18,14 @@ public class FiscalService {
     private final JdbcTemplate db;
     private final TaxConfiguration cfg;
     private final TaxGateway gateway;
-    private final BillingService billing;
+    private final PaymentsService payments;
 
     public FiscalService(
-            JdbcTemplate db, TaxConfiguration cfg, TaxGateway gateway, BillingService billing) {
+            JdbcTemplate db, TaxConfiguration cfg, TaxGateway gateway, PaymentsService payments) {
         this.db = db;
         this.cfg = cfg;
         this.gateway = gateway;
-        this.billing = billing;
+        this.payments = payments;
     }
 
     @Transactional
@@ -171,21 +171,21 @@ public class FiscalService {
     }
 
     public byte[] download(IdentityPort.Account actor, UUID id, String format) {
-        billing.document(actor, id);
+        payments.document(actor, id);
         String field =
                 switch (format) {
                     case "xml" -> "xml";
                     case "pdf" -> "pdf";
                     case "cdr" -> "cdr";
                     default ->
-                            throw BillingService.error(
+                            throw PaymentsService.error(
                                     HttpStatus.BAD_REQUEST, "Unknown artifact format");
                 };
         var r =
                 db.queryForMap("SELECT " + field + " FROM billing_documents WHERE id=?", id)
                         .get(field);
         if (r == null)
-            throw BillingService.error(HttpStatus.CONFLICT, "Artifact not available yet");
+            throw PaymentsService.error(HttpStatus.CONFLICT, "Artifact not available yet");
         return r instanceof byte[] b ? b : r.toString().getBytes(StandardCharsets.UTF_8);
     }
 }

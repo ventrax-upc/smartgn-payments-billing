@@ -1,4 +1,4 @@
-name: smartgn-billing
+name: smartgn-payments
 services:
   db:
     image: postgres:17.6
@@ -13,7 +13,7 @@ services:
       interval: 3s
       timeout: 3s
       retries: 30
-  billing:
+  payments:
     build: .
     environment:
       DB_URL: jdbc:postgresql://db:5432/billing_db
@@ -54,4 +54,6 @@ services:
     volumes: ["./.local/mqtt:/mosquitto/config:ro", "mqtt-data:/mosquitto/data"]
 volumes:
   mqtt-data:
+    name: ${PAYMENTS_MQTT_VOLUME:-smartgn-billing_mqtt-data}
   billing-data:
+    name: ${PAYMENTS_DB_VOLUME:-smartgn-billing_billing-data}

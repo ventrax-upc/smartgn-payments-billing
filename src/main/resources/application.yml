@@ -16,9 +16,9 @@ spring:
         username: ${SMARTGN_ADMIN_USERNAME:smartgn}
         password: ${SMARTGN_ADMIN_PASSWORD:}
         instance:
-          service-url: ${ADMIN_SERVICE_URL:http://billing:8083}
-          management-url: ${ADMIN_MANAGEMENT_URL:http://billing:8083/actuator}
-          health-url: ${ADMIN_HEALTH_URL:http://billing:8083/actuator/health}
+          service-url: ${ADMIN_SERVICE_URL:http://payments:8083}
+          management-url: ${ADMIN_MANAGEMENT_URL:http://payments:8083/actuator}
+          health-url: ${ADMIN_HEALTH_URL:http://payments:8083/actuator/health}
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5434/billing_db}
     username: ${DB_USERNAME:smartgn_billing}
@@ -53,9 +53,9 @@ smartgn:
   card-key: ${CARD_ENCRYPTION_KEY}
   mqtt:
     url: ${MQTT_URL:}
-    user: ${MQTT_USERNAME:billing-service}
+    user: ${MQTT_USERNAME:payments-service}
     password: ${MQTT_PASSWORD:}
-    client-id: ${MQTT_CLIENT_ID:smartgn-billing}
+    client-id: ${MQTT_CLIENT_ID:smartgn-payments}
   tax:
     mode: ${SUNAT_MODE:disabled}
     ruc: ${FISCAL_RUC:}

@@ -1,6 +1,6 @@
 package com.ventrax.payments.adapter;
 
-import com.ventrax.payments.application.BillingService;
+import com.ventrax.payments.application.PaymentsService;
 import com.ventrax.payments.application.PaymentGateway;
 import java.math.BigDecimal;
 import java.net.URI;
@@ -59,7 +59,7 @@ public class NiubizSandbox {
         lock(id);
         String status = status(id);
         if (!"PENDING".equals(status) && !"DECLINED".equals(status)) {
-            throw BillingService.error(HttpStatus.CONFLICT, "Order cannot start a new payment session");
+            throw PaymentsService.error(HttpStatus.CONFLICT, "Order cannot start a new payment session");
         }
         boolean retry = "DECLINED".equals(status);
         BigDecimal amount = (BigDecimal) order.get("amount");
@@ -68,7 +68,7 @@ public class NiubizSandbox {
                 Map.of("amount", amount, "channel", "web", "antifraud", Map.of("clientIp", "127.0.0.1",
                         "merchantDefineData", Map.of("MDD4", email, "MDD21", "0"))));
         String key = res.statusCode() == 200 ? json.readTree(res.body()).path("sessionKey").asText() : "";
-        if (key.isBlank()) throw BillingService.error(HttpStatus.SERVICE_UNAVAILABLE, "Niubiz session unavailable");
+        if (key.isBlank()) throw PaymentsService.error(HttpStatus.SERVICE_UNAVAILABLE, "Niubiz session unavailable");
         var numbers = db.queryForList("""
                 INSERT INTO niubiz_sandbox_checkouts(order_id,expires_at) VALUES (?,now()+interval '10 minutes')
                 ON CONFLICT (order_id) DO UPDATE SET expires_at=excluded.expires_at,
@@ -78,7 +78,7 @@ public class NiubizSandbox {
                 WHERE niubiz_sandbox_checkouts.token_hash IS NULL OR ?
                 RETURNING purchase_number
                 """, Long.class, id, retry, retry);
-        if (numbers.isEmpty()) throw BillingService.error(HttpStatus.CONFLICT, "Sandbox authorization already submitted");
+        if (numbers.isEmpty()) throw PaymentsService.error(HttpStatus.CONFLICT, "Sandbox authorization already submitted");
         if (retry) {
             db.update("UPDATE payment_orders SET status='PENDING',version=version+1 WHERE id=?", id);
         }
@@ -86,8 +86,8 @@ public class NiubizSandbox {
                 "purchaseNumber", numbers.getFirst().toString(), "amount", amount);
     }
 
-    public Map<String, Object> authorize(UUID id, Map<String, Object> order, String token, BillingService billing) {
-        if (!enabled) throw BillingService.error(HttpStatus.SERVICE_UNAVAILABLE, "Niubiz sandbox is disabled");
+    public Map<String, Object> authorize(UUID id, Map<String, Object> order, String token, PaymentsService payments) {
+        if (!enabled) throw PaymentsService.error(HttpStatus.SERVICE_UNAVAILABLE, "Niubiz sandbox is disabled");
         if (!"PENDING".equals(order.get("status"))) return order;
         String auth = security();
         Long purchase = transactions.execute(transaction -> {
@@ -97,14 +97,14 @@ public class NiubizSandbox {
             int inserted = db.update("""
                     INSERT INTO niubiz_sandbox_used_tokens(token_hash) VALUES (?) ON CONFLICT DO NOTHING
                     """, tokenHash);
-            if (inserted == 0) throw BillingService.error(HttpStatus.CONFLICT, "Use a fresh Niubiz token");
+            if (inserted == 0) throw PaymentsService.error(HttpStatus.CONFLICT, "Use a fresh Niubiz token");
             var claimed = db.queryForList("""
                     UPDATE niubiz_sandbox_checkouts SET token_hash=?
                     WHERE order_id=? AND token_hash IS NULL AND expires_at>now()
                     RETURNING purchase_number
                     """, Long.class, tokenHash, id);
             if (claimed.isEmpty())
-                throw BillingService.error(HttpStatus.CONFLICT, "Start a session or check the existing payment status");
+                throw PaymentsService.error(HttpStatus.CONFLICT, "Start a session or check the existing payment status");
             db.update("UPDATE payment_orders SET status='UNKNOWN',version=version+1 WHERE id=?", id);
             return claimed.getFirst();
         });
@@ -119,7 +119,7 @@ public class NiubizSandbox {
         } catch (RuntimeException uncertain) {
             result = unknown(purchase, amount);
         }
-        return billing.confirmSandbox(id, result);
+        return payments.confirmSandbox(id, result);
     }
 
     private PaymentGateway.Result parseResult(HttpResponse<String> response, Long purchase, BigDecimal amount) {
@@ -152,7 +152,7 @@ public class NiubizSandbox {
     }
 
     private void requirePending(UUID id) {
-        if (!"PENDING".equals(status(id))) throw BillingService.error(HttpStatus.CONFLICT, "Order is not pending payment");
+        if (!"PENDING".equals(status(id))) throw PaymentsService.error(HttpStatus.CONFLICT, "Order is not pending payment");
     }
 
     private String status(UUID id) {
@@ -167,7 +167,7 @@ public class NiubizSandbox {
                 .build();
         var result = send(request);
         if (result.statusCode() != 201 || result.body().isBlank())
-            throw BillingService.error(HttpStatus.SERVICE_UNAVAILABLE, "Niubiz authentication unavailable");
+            throw PaymentsService.error(HttpStatus.SERVICE_UNAVAILABLE, "Niubiz authentication unavailable");
         return result.body().strip();
     }
 
@@ -186,9 +186,9 @@ public class NiubizSandbox {
             return http.send(request, HttpResponse.BodyHandlers.ofString());
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
-            throw BillingService.error(HttpStatus.SERVICE_UNAVAILABLE, "Niubiz request interrupted");
+            throw PaymentsService.error(HttpStatus.SERVICE_UNAVAILABLE, "Niubiz request interrupted");
         } catch (java.io.IOException failure) {
-            throw BillingService.error(HttpStatus.SERVICE_UNAVAILABLE, "Niubiz is unavailable");
+            throw PaymentsService.error(HttpStatus.SERVICE_UNAVAILABLE, "Niubiz is unavailable");
         }
     }
 

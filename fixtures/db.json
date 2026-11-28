@@ -1,5 +1,5 @@
 {
-  "service": "billing",
+  "service": "payments",
   "version": 1,
   "records": [
     {

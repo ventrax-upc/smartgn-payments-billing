@@ -1,6 +1,6 @@
 package com.ventrax.payments.application;
 
-import com.ventrax.payments.domain.BillingPolicy;
+import com.ventrax.payments.domain.PaymentsPolicy;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -16,13 +16,13 @@ import java.time.*;
 import java.util.*;
 
 @Service
-public class BillingService {
+public class PaymentsService {
     private final JdbcTemplate db;
     private final PaymentGateway gateway;
     private final RestClient installation;
     private final BigDecimal device, installationPrice, pro;
 
-    public BillingService(
+    public PaymentsService(
             JdbcTemplate db,
             PaymentGateway gateway,
             @Value("${smartgn.installation-url}") String url,
@@ -32,9 +32,9 @@ public class BillingService {
             @Value("${smartgn.pro-price}") BigDecimal pro) {
         this.db = db;
         this.gateway = gateway;
-        this.device = BillingPolicy.money(device);
-        this.installationPrice = BillingPolicy.money(installationPrice);
-        this.pro = BillingPolicy.money(pro);
+        this.device = PaymentsPolicy.money(device);
+        this.installationPrice = PaymentsPolicy.money(installationPrice);
+        this.pro = PaymentsPolicy.money(pro);
         var f =
                 new org.springframework.http.client.JdkClientHttpRequestFactory(
                         java.net.http.HttpClient.newBuilder()
@@ -257,7 +257,7 @@ public class BillingService {
             var p = periods.getFirst();
             end = p.get("ends_at");
             active =
-                    BillingPolicy.covers(
+                    PaymentsPolicy.covers(
                             ((java.sql.Timestamp) p.get("starts_at")).toInstant(),
                             ((java.sql.Timestamp) end).toInstant(),
                             Instant.now());
@@ -368,7 +368,7 @@ public class BillingService {
                         account,
                         id,
                         java.sql.Timestamp.from(now),
-                        java.sql.Timestamp.from(BillingPolicy.monthEnd(now)));
+                        java.sql.Timestamp.from(PaymentsPolicy.monthEnd(now)));
             }
             var payload = new java.util.LinkedHashMap<String, Object>();
             payload.put("purchaseOrderId", id);
@@ -444,7 +444,7 @@ public class BillingService {
     @Transactional
     public void visit(
             UUID event, UUID visit, UUID account, UUID meter, Instant at, BigDecimal cost) {
-        cost = BillingPolicy.money(cost);
+        cost = PaymentsPolicy.money(cost);
         if (at.isAfter(Instant.now()))
             throw error(HttpStatus.BAD_REQUEST, "Visit completion is in the future");
         String identity = visit + "|" + account + "|" + meter + "|" + at + "|";

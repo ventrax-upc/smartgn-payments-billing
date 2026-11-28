@@ -27,7 +27,7 @@ public class MqttEvents implements MqttCallbackExtended {
             @Value("${smartgn.mqtt.url:}") String url,
             @Value("${smartgn.mqtt.user:}") String user,
             @Value("${smartgn.mqtt.password:}") String password,
-            @Value("${smartgn.mqtt.client-id:smartgn-billing}") String clientId) {
+            @Value("${smartgn.mqtt.client-id:smartgn-payments}") String clientId) {
         this.db = db;
         this.events = events;
         this.url = url;

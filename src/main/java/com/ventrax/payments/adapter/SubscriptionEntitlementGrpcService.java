@@ -1,6 +1,6 @@
 package com.ventrax.payments.adapter;
 
-import com.ventrax.payments.application.BillingService;
+import com.ventrax.payments.application.PaymentsService;
 import com.ventrax.payments.grpc.ProEntitlementRequest;
 import com.ventrax.payments.grpc.ProEntitlementResponse;
 import com.ventrax.payments.grpc.SubscriptionEntitlementServiceGrpc;
@@ -15,9 +15,9 @@ import java.util.UUID;
 public class SubscriptionEntitlementGrpcService
         extends SubscriptionEntitlementServiceGrpc.SubscriptionEntitlementServiceImplBase {
 
-    private final BillingService billingService;
+    private final PaymentsService billingService;
 
-    public SubscriptionEntitlementGrpcService(BillingService billingService) {
+    public SubscriptionEntitlementGrpcService(PaymentsService billingService) {
         this.billingService = billingService;
     }
 
@@ -41,7 +41,7 @@ public class SubscriptionEntitlementGrpcService
                     .asRuntimeException());
         } catch (RuntimeException exception) {
             responseObserver.onError(Status.UNAVAILABLE
-                    .withDescription("Billing entitlement is unavailable")
+                    .withDescription("Payments entitlement is unavailable")
                     .withCause(exception)
                     .asRuntimeException());
         }
