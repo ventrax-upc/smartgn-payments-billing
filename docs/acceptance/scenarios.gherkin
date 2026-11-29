@@ -1,20 +1,24 @@
-# Source: Ventrax AV4 report. Acceptance specification; execution is verified separately.
 Feature: Initial purchases, subscriptions and technical billing
 
   Scenario: Confirm an initial purchase
-    Given an initial purchase order exists and payment has not been verified
+    Given an initial purchase order exists
+    And the payment has not been verified
     When Payments receives and validates a successful payment confirmation
-    Then Payments records the verified purchase and makes the confirmation available for account provisioning
+    Then Payments records the verified purchase
+    And makes the confirmation available for account provisioning
+    And registers the information required for the electronic receipt
 
   Scenario: Reject an invalid payment confirmation
-    Given a purchase order exists
-    When an invalid or unverifiable payment confirmation is received
+    Given an initial purchase order exists
+    When an invalid, rejected or unverifiable payment confirmation is received
     Then Payments does not mark the purchase as paid
+    And account activation is not enabled
 
   Scenario: Prevent duplicate payment processing
     Given a payment transaction has already been recorded
     When the same provider confirmation is received again
-    Then Payments does not create a duplicate transaction or repeat the resulting business action
+    Then Payments does not create a duplicate transaction
+    And does not repeat the resulting account provisioning or document generation
 
   Scenario: Store only tokenized payment information
     Given the principal user authorizes a payment method through Niubiz

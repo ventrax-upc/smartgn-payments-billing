@@ -39,7 +39,8 @@ public class FiscalService {
         if (rows.isEmpty()) return false;
         var row = rows.getFirst();
         if (row.get("xml") != null) return true;
-        if (!cfg.configured()) return false;
+        if (!cfg.configured() || !Objects.equals(row.get("test_mode"), gateway.testMode())) return false;
+        String issuedStatus = gateway.testMode() ? "ISSUED_TEST" : "ISSUED";
         String buyer =
                 row.get("first_name") == null
                         ? "Cliente SmartGN"
@@ -75,7 +76,7 @@ public class FiscalService {
                                 total,
                                 lines,
                                 gateway.testMode(),
-                                "ISSUED_TEST");
+                                issuedStatus);
         UUID summary = UUID.randomUUID();
         java.time.LocalDate issueDay =
                 issued.atZone(java.time.ZoneId.of("America/Lima")).toLocalDate();
@@ -98,12 +99,13 @@ public class FiscalService {
         byte[] summaryXml = engine.summary(summaryId, docId, issued, total);
         db.update(
                 "UPDATE billing_documents SET"
-                    + " xml=?,pdf=?,issued_at=?,test_mode=?,fiscal_status='ISSUED_TEST',summary_id=?"
+                    + " xml=?,pdf=?,issued_at=?,test_mode=?,fiscal_status=?,summary_id=?"
                     + " WHERE id=?",
                 new String(xml, StandardCharsets.UTF_8),
                 pdf,
                 java.sql.Timestamp.from(issued),
                 gateway.testMode(),
+                issuedStatus,
                 summary,
                 id);
         db.update(
@@ -158,7 +160,7 @@ public class FiscalService {
                                         "accountId",
                                         account == null ? "PENDING_PROVISIONING" : account,
                                         "testMode",
-                                        true));
+                                        gateway.testMode()));
         db.update(
                 "INSERT INTO outbox(id,event_type,aggregate_id,payload,correlation_id) VALUES"
                         + " (?,?,?,?,?)",

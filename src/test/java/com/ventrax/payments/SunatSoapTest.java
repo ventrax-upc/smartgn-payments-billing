@@ -52,6 +52,20 @@ class SunatSoapTest {
     }
 
     @Test
+    void productionAndBetaRejectEachOthersEndpointsAndTestCredentials() {
+        assertFalse(new SunatSoapGateway(SunatSoapGateway.PRODUCTION_ENDPOINT,
+                "20111111111FISCAL", "fixture-password", false).testMode());
+        assertThrows(IllegalArgumentException.class, () -> new SunatSoapGateway(
+                SunatSoapGateway.PRODUCTION_ENDPOINT, "beta-user", "beta-password", true));
+        assertThrows(IllegalArgumentException.class, () -> new SunatSoapGateway(
+                SunatSoapGateway.BETA_ENDPOINT, "live-user", "live-password", false));
+        assertThrows(IllegalArgumentException.class, () -> new SunatSoapGateway(
+                SunatSoapGateway.PRODUCTION_ENDPOINT, "20100066603MODDATOS", "MODDATOS", false));
+        assertThrows(IllegalArgumentException.class, () -> new SunatSoapGateway(
+                "http://127.0.0.1:" + server.getAddress().getPort(), "live-user", "live-password", false));
+    }
+
+    @Test
     void submitIncludesSecurityAndReturnsTicket() {
         response.set(soap("<sendSummaryResponse><ticket>ticket-1</ticket></sendSummaryResponse>"));
         var r = gateway.submit("summary", XmlSupport.zip("summary.xml", "<summary/>".getBytes()));

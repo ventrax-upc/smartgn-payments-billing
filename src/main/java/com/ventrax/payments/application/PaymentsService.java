@@ -386,10 +386,11 @@ public class PaymentsService {
                     id,
                     new tools.jackson.databind.ObjectMapper().writeValueAsString(payload));
             db.update(
-                    "INSERT INTO billing_documents(id,order_id,series,number) VALUES"
-                            + " (?,?,'B001',nextval('fiscal_number'))",
+                    "INSERT INTO billing_documents(id,order_id,series,number,test_mode) VALUES"
+                            + " (?,?,'B001',nextval('fiscal_number'),?)",
                     UUID.randomUUID(),
-                    id);
+                    id,
+                    result.testMode());
         }
         return publicOrder(order(id));
     }

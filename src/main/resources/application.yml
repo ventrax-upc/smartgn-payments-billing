@@ -65,6 +65,6 @@ smartgn:
     key-path: ${TAX_KEYSTORE_PATH:}
     key-password: ${TAX_KEY_PASSWORD:}
     rate: ${TAX_RATE:0.18}
-    endpoint: ${SUNAT_ENDPOINT:https://e-beta.sunat.gob.pe/ol-ti-itcpfegem-beta/billService}
+    endpoint: ${SUNAT_ENDPOINT:}
     user: ${SUNAT_USER:}
     password: ${SUNAT_PASSWORD:}
