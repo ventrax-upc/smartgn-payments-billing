@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import com.sun.net.httpserver.HttpServer;
 import com.ventrax.payments.adapter.*;
+import com.ventrax.payments.application.TaxGateway;
 
 import org.junit.jupiter.api.*;
 
@@ -16,6 +17,7 @@ class SunatSoapTest {
     HttpServer server;
     AtomicReference<String> response = new AtomicReference<>();
     AtomicReference<String> request = new AtomicReference<>();
+    volatile int httpStatus = 200;
     SunatBetaGateway gateway;
 
     @BeforeEach
@@ -28,7 +30,7 @@ class SunatSoapTest {
                             new String(e.getRequestBody().readAllBytes(), StandardCharsets.UTF_8));
                     byte[] bytes = response.get().getBytes(StandardCharsets.UTF_8);
                     e.getResponseHeaders().set("Content-Type", "text/xml");
-                    e.sendResponseHeaders(200, bytes.length);
+                    e.sendResponseHeaders(httpStatus, bytes.length);
                     e.getResponseBody().write(bytes);
                     e.close();
                 });
@@ -111,6 +113,32 @@ class SunatSoapTest {
                             + " xmlns:s='http://schemas.xmlsoap.org/soap/envelope/'><faultstring>Invalid</faultstring></s:Fault>"));
         assertThrows(IllegalStateException.class, () -> gateway.poll("ticket"));
         response.set(soap("<getStatusResponse><statusCode>0</statusCode></getStatusResponse>"));
+        assertThrows(IllegalStateException.class, () -> gateway.poll("ticket"));
+    }
+
+    @Test
+    void preservesDocumentFaultDetailsEvenWhenTheProviderReturnsHttp500() {
+        httpStatus = 500;
+        response.set(soap("<s:Fault><faultcode>soap-env:Client.2992</faultcode>"
+                + "<faultstring>Missing tax rate</faultstring></s:Fault>"));
+        var rejected = assertThrows(TaxGateway.Rejected.class,
+                () -> gateway.submit("summary", XmlSupport.zip("summary.xml", "<summary/>".getBytes())));
+        assertEquals("2992", rejected.code);
+        assertEquals("Missing tax rate", rejected.getMessage());
+
+        response.set(soap("<s:Fault><faultcode>soap-env:Client.0109</faultcode>"
+                + "<faultstring>Invalid credentials</faultstring></s:Fault>"));
+        var fault = assertThrows(IllegalStateException.class, () -> gateway.poll("ticket"));
+        assertFalse(fault instanceof TaxGateway.Rejected);
+        assertTrue(fault.getMessage().contains("0109"));
+    }
+
+    @Test
+    void treatsAnErrorTicketWithAnAcceptanceCdrAsInconsistent() {
+        byte[] cdr = XmlSupport.zip("R-summary.xml",
+                "<ApplicationResponse><ResponseCode>0</ResponseCode></ApplicationResponse>".getBytes());
+        response.set(soap("<getStatusResponse><status><statusCode>99</statusCode><content>"
+                + Base64.getEncoder().encodeToString(cdr) + "</content></status></getStatusResponse>"));
         assertThrows(IllegalStateException.class, () -> gateway.poll("ticket"));
     }
 }

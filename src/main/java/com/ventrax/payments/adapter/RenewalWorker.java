@@ -1,5 +1,6 @@
 package com.ventrax.payments.adapter;
 
+import com.ventrax.payments.application.PaymentGateway;
 import com.ventrax.payments.application.PaymentsService;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -15,15 +16,19 @@ import java.util.*;
 public class RenewalWorker {
     private final JdbcTemplate db;
     private final BigDecimal price;
+    private final PaymentGateway gateway;
 
-    public RenewalWorker(JdbcTemplate db, @Value("${smartgn.pro-price}") BigDecimal price) {
+    public RenewalWorker(JdbcTemplate db, @Value("${smartgn.pro-price}") BigDecimal price,
+            PaymentGateway gateway) {
         this.db = db;
         this.price = com.ventrax.payments.domain.PaymentsPolicy.money(price);
+        this.gateway = gateway;
     }
 
     @Scheduled(fixedDelay = 30000)
     @Transactional
     public void due() {
+        if (!gateway.canChargeSavedCard()) return;
         var rows =
                 db.queryForList(
                         "SELECT s.account_id,max(p.ends_at) AS due FROM subscriptions s JOIN"

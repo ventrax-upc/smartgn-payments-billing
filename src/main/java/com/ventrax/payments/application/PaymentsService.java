@@ -193,6 +193,7 @@ public class PaymentsService {
         lock(account.toString());
         if (db.queryForList("SELECT account_id FROM subscriptions WHERE account_id=?", account)
                 .isEmpty()) throw error(HttpStatus.CONFLICT, "Completed installation required");
+        requireSavedCardCharges();
         if (db.queryForList(
                         "SELECT id FROM payment_methods WHERE id=? AND account_id=? AND active",
                         method,
@@ -243,6 +244,11 @@ public class PaymentsService {
                 account);
         com.ventrax.payments.configuration.Trace.audit(db, account, "PRO_REQUESTED", id);
         return publicOrder(order(id));
+    }
+
+    public void requireSavedCardCharges() {
+        if (!gateway.canChargeSavedCard())
+            throw error(HttpStatus.SERVICE_UNAVAILABLE, "Niubiz saved-card charging is not configured");
     }
 
     public Map<String, Object> entitlement(UUID account) {

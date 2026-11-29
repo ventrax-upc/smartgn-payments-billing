@@ -6,12 +6,15 @@ import java.net.*;
 import java.net.http.*;
 import java.time.Duration;
 import java.util.Base64;
+import java.util.regex.Pattern;
 
 public class SunatSoapGateway implements TaxGateway {
     public static final String PRODUCTION_ENDPOINT =
             "https://e-factura.sunat.gob.pe/ol-ti-itcpfegem/billService";
     public static final String BETA_ENDPOINT =
             "https://e-beta.sunat.gob.pe/ol-ti-itcpfegem-beta/billService";
+    private static final Pattern DOCUMENT_FAULT =
+            Pattern.compile("(?:[^:]+:)?Client\\.([123]\\d{3})");
 
     private final URI endpoint;
     private final String user, password;
@@ -62,21 +65,28 @@ public class SunatSoapGateway implements TaxGateway {
                                     .header("SOAPAction", "")
                                     .POST(HttpRequest.BodyPublishers.ofString(xml))
                                     .build(),
-                            HttpResponse.BodyHandlers.ofInputStream());
-            try (var in = response.body()) {
-                byte[] bytes = in.readNBytes(3_000_001);
-                if (bytes.length > 3_000_000)
-                    throw new IllegalStateException("SUNAT response too large");
-                var doc = XmlSupport.parse(bytes);
-                if (response.statusCode() != 200 || XmlSupport.first(doc, "Fault") != null)
-                    throw new IllegalStateException("SUNAT transport or SOAP fault");
-                return doc;
+                            info -> HttpResponse.BodySubscribers.limiting(
+                                    HttpResponse.BodySubscribers.ofByteArray(), 3_000_000));
+            var doc = XmlSupport.parse(response.body());
+            if (XmlSupport.first(doc, "Fault") != null) {
+                String code = XmlSupport.first(doc, "faultcode");
+                String description = XmlSupport.first(doc, "faultstring");
+                var documentFault = DOCUMENT_FAULT.matcher(code == null ? "" : code.strip());
+                if (documentFault.matches()) {
+                    throw new TaxGateway.Rejected(documentFault.group(1),
+                            description == null ? "SUNAT rejected the request" : description.strip());
+                }
+                throw new IllegalStateException("SUNAT SOAP fault"
+                        + (code != null && code.matches("[A-Za-z0-9:._-]{1,48}") ? " (" + code + ")" : ""));
             }
+            if (response.statusCode() != 200)
+                throw new IllegalStateException("SUNAT HTTP status " + response.statusCode());
+            return doc;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new IllegalStateException("SUNAT request interrupted", e);
-        } catch (Exception e) {
-            throw new IllegalStateException("SUNAT response unavailable");
+            throw new IllegalStateException("SUNAT request interrupted");
+        } catch (java.io.IOException e) {
+            throw new IllegalStateException("SUNAT connection, timeout or response size failure");
         }
     }
 
@@ -103,13 +113,16 @@ public class SunatSoapGateway implements TaxGateway {
         String status = XmlSupport.first(doc, "statusCode");
         if ("98".equals(status)) return new Receipt("SUBMITTED", ticket, "Processing", null);
         String content = XmlSupport.first(doc, "content");
-        if (!java.util.Set.of("0", "99").contains(status) || content == null)
+        if (!("0".equals(status) || "99".equals(status)) || content == null || content.isBlank())
             throw new IllegalStateException("Invalid SUNAT status");
         byte[] zip = Base64.getMimeDecoder().decode(content);
         var cdr = XmlSupport.parse(XmlSupport.unzipXml(zip));
         String code = XmlSupport.first(cdr, "ResponseCode"),
                 description = XmlSupport.first(cdr, "Description");
-        if (code == null) throw new IllegalStateException("CDR response code missing");
+        if (code == null || !code.matches("[0-9]{1,4}"))
+            throw new IllegalStateException("Invalid SUNAT CDR response code");
+        if ("99".equals(status) && "0".equals(code))
+            throw new IllegalStateException("Conflicting SUNAT ticket and CDR status");
         boolean observed = cdr.getElementsByTagNameNS("*", "Note").getLength() > 0;
         return new Receipt(
                 (testMode ? "TEST_" : "")

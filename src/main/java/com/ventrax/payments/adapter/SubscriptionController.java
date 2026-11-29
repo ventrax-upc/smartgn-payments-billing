@@ -36,6 +36,7 @@ public class SubscriptionController {
     public void renewal(
             @RequestAttribute("actor") IdentityPort.Account actor, @RequestBody Renewal r) {
         UUID account = payments.principal(actor);
+        if (r.autoRenew()) payments.requireSavedCardCharges();
         if (r.autoRenew()
                 && db.queryForList(
                                 "SELECT s.account_id FROM subscriptions s JOIN payment_methods m ON"
