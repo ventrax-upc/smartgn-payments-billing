@@ -44,4 +44,4 @@ production, tokenization for saved cards, or recurring billing.
 
 ### Browser checkout in the local profile
 
-When `LOCAL_BROWSER_CHECKOUT_ENABLED=true` and Niubiz Sandbox is disabled, the local checkout session advertises a simulator action. It requires the order's checkout secret. Payments derives the reference and amount from its own order, records the simulator result and runs the existing provider verification and onboarding flow. The browser supplies no amount, payment result or payment-provider credentials. Without the flag the protected fixture workflow remains available in the local profile.
+When `LOCAL_BROWSER_CHECKOUT_ENABLED=true` and Niubiz Sandbox is disabled, the local checkout session advertises a simulator action. It requires the order's checkout secret. Payments derives the reference and amount from its own order, records the simulator result and verifies the payment and starts onboarding. The browser supplies no amount, payment result or payment-provider credentials. Without the flag the protected fixture workflow remains available in the local profile.

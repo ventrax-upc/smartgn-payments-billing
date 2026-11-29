@@ -47,6 +47,7 @@ public class MqttEvents implements MqttCallbackExtended {
             }
             if (!client.isConnected()) {
                 var opts = new MqttConnectOptions();
+                opts.setHttpsHostnameVerificationEnabled(true);
                 opts.setUserName(user);
                 opts.setPassword(password.toCharArray());
                 opts.setCleanSession(false);

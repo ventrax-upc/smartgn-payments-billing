@@ -23,7 +23,8 @@ public class FiscalWorker {
 
     @Scheduled(fixedDelayString = "${smartgn.worker-delay:1000}")
     public void run() {
-        for (var d : db.queryForList("SELECT id FROM billing_documents WHERE xml IS NULL LIMIT 5"))
+        for (var d : db.queryForList("SELECT id FROM billing_documents WHERE xml IS NULL AND test_mode=? LIMIT 5",
+                gateway.testMode()))
             try {
                 fiscal.prepare((UUID) d.get("id"));
             } catch (Exception e) {
@@ -36,11 +37,12 @@ public class FiscalWorker {
         var jobs =
                 db.queryForList(
                         "UPDATE fiscal_summaries SET lease_id=?,lease_until=now()+interval '45"
-                            + " seconds' WHERE id=(SELECT id FROM fiscal_summaries WHERE status IN"
+                            + " seconds' WHERE id=(SELECT id FROM fiscal_summaries s WHERE EXISTS (SELECT 1 FROM billing_documents d"
+                            + " WHERE d.id=s.document_id AND d.test_mode=?) AND status IN"
                             + " ('PENDING','SUBMITTED') AND available_at<=now() AND (lease_until IS"
                             + " NULL OR lease_until<now()) ORDER BY available_at LIMIT 1 FOR UPDATE"
                             + " SKIP LOCKED) RETURNING *",
-                        claim);
+                        claim, gateway.testMode());
         for (var j : jobs)
             try {
                 TaxGateway.Receipt r =
@@ -59,7 +61,7 @@ public class FiscalWorker {
                         (UUID) j.get("id"),
                         claim,
                         new TaxGateway.Receipt(
-                                "TEST_REJECTED",
+                                gateway.testMode() ? "TEST_REJECTED" : "REJECTED",
                                 j.get("ticket") == null ? null : j.get("ticket").toString(),
                                 rejected.code + ": " + rejected.getMessage(),
                                 null));
