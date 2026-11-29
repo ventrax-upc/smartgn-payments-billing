@@ -98,6 +98,27 @@ class DatabaseTest {
     }
 
     @Test
+    void unavailableSavedCardChargingDoesNotCreateProOrders() {
+        UUID account = UUID.randomUUID();
+        db.update("INSERT INTO subscriptions(account_id,installed_at) VALUES (?,now())", account);
+        var service = new com.ventrax.payments.application.PaymentsService(
+                db,
+                new com.ventrax.payments.adapter.UnavailablePaymentGateway(),
+                "http://127.0.0.1:1",
+                "x".repeat(40),
+                new java.math.BigDecimal("200.00"),
+                new java.math.BigDecimal("50.00"),
+                new java.math.BigDecimal("35.00"));
+        var actor = new com.ventrax.payments.application.IdentityPort.Account(
+                account, "principal@example.test", "USER", "PRINCIPAL", "ACTIVE");
+        var failure = assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> service.subscribe(actor, UUID.randomUUID(), false, "pro-" + account));
+        assertEquals(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE, failure.getStatusCode());
+        assertEquals(0, db.queryForObject("SELECT count(*) FROM payment_orders WHERE account_id=?",
+                Integer.class, account));
+    }
+
+    @Test
     void unverifiedPaymentCannotSucceed() {
         var gateway = new com.ventrax.payments.adapter.LocalPaymentGateway(db);
         UUID order = UUID.randomUUID();
@@ -122,7 +143,7 @@ class DatabaseTest {
     @Test
     void migrationCreatesIndependentSchema() {
         assertEquals(
-                6,
+                7,
                 db.queryForObject(
                         "SELECT count(*) FROM billing.flyway_schema_history WHERE success AND"
                                 + " version IS NOT NULL",

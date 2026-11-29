@@ -30,6 +30,7 @@ public class PaymentOperations {
         if (!a.equals(o.get("account_id")))
             throw PaymentsService.error(HttpStatus.FORBIDDEN, "Order is not owned");
         if ("CONFIRMED".equals(o.get("status"))) return payments.safeOrder(order, null, actor);
+        payments.requireSavedCardCharges();
         if (db.queryForList(
                         "SELECT id FROM payment_methods WHERE id=? AND account_id=? AND active",
                         method,
@@ -66,6 +67,7 @@ public class PaymentOperations {
         var o = payments.order(order);
         if (!a.equals(o.get("account_id")))
             throw PaymentsService.error(HttpStatus.FORBIDDEN, "Order is not owned");
+        payments.requireSavedCardCharges();
         var jobs = db.queryForList("SELECT * FROM payment_jobs WHERE order_id=?", order);
         UUID operation =
                 UUID.nameUUIDFromBytes(

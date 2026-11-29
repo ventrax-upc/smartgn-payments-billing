@@ -15,6 +15,11 @@ import java.util.*;
 @Component
 @Profile("local")
 public class LocalPaymentGateway implements PaymentGateway {
+    @Override
+    public boolean canChargeSavedCard() {
+        return true;
+    }
+
     private final JdbcTemplate db;
 
     public LocalPaymentGateway(JdbcTemplate db) {

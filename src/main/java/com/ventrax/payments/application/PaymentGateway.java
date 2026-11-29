@@ -25,6 +25,10 @@ public interface PaymentGateway {
 
     Result verify(String reference, UUID orderId, BigDecimal amount);
 
+    default boolean canChargeSavedCard() {
+        return false;
+    }
+
     default CardProof card(String token, UUID account) {
         throw new IllegalStateException("Provider tokenization unavailable");
     }

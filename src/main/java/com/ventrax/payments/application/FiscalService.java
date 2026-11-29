@@ -39,7 +39,8 @@ public class FiscalService {
         if (rows.isEmpty()) return false;
         var row = rows.getFirst();
         if (row.get("xml") != null) return true;
-        if (!cfg.configured() || !Objects.equals(row.get("test_mode"), gateway.testMode())) return false;
+        if ("disabled".equals(cfg.mode) || !cfg.configured()
+                || !Objects.equals(row.get("test_mode"), gateway.testMode())) return false;
         String issuedStatus = gateway.testMode() ? "ISSUED_TEST" : "ISSUED";
         String buyer =
                 row.get("first_name") == null
@@ -99,7 +100,7 @@ public class FiscalService {
         byte[] summaryXml = engine.summary(summaryId, docId, issued, total);
         db.update(
                 "UPDATE billing_documents SET"
-                    + " xml=?,pdf=?,issued_at=?,test_mode=?,fiscal_status=?,summary_id=?"
+                                + " xml=?,pdf=?,issued_at=?,test_mode=?,fiscal_status=?,summary_id=?,response=NULL"
                     + " WHERE id=?",
                 new String(xml, StandardCharsets.UTF_8),
                 pdf,
@@ -109,14 +110,29 @@ public class FiscalService {
                 summary,
                 id);
         db.update(
-                "INSERT INTO fiscal_summaries(id,document_id,name,xml,status) VALUES"
-                        + " (?,?,?,?,'PENDING')",
+                "INSERT INTO fiscal_summaries(id,document_id,name,xml,status,gateway_mode) VALUES"
+                        + " (?,?,?,?,'PENDING',?)",
                 summary,
                 id,
                 name,
-                new String(summaryXml, StandardCharsets.UTF_8));
+                new String(summaryXml, StandardCharsets.UTF_8),
+                cfg.mode);
         event(id, "BillingDocumentIssued", row.get("account_id"));
         return true;
+    }
+
+    @Transactional
+    public void retry(UUID summary, UUID claim, String failure) {
+        String message = failure == null || failure.isBlank() ? "SUNAT response unavailable" : failure;
+        if (message.length() > 300) message = message.substring(0, 300);
+        var rows = db.queryForList("""
+                UPDATE fiscal_summaries SET attempts=attempts+1,response=?,lease_until=NULL,
+                    available_at=now()+interval '30 seconds' * power(2, least(attempts, 4))
+                WHERE id=? AND lease_id=? AND lease_until IS NOT NULL RETURNING document_id
+                """, message, summary, claim);
+        if (!rows.isEmpty())
+            db.update("UPDATE billing_documents SET response=? WHERE id=?",
+                    message, rows.getFirst().get("document_id"));
     }
 
     @Transactional

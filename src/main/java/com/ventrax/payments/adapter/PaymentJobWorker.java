@@ -29,6 +29,7 @@ public class PaymentJobWorker {
 
     @Scheduled(fixedDelayString = "${smartgn.worker-delay:1000}")
     public void run() {
+        if (!gateway.canChargeSavedCard()) return;
         UUID claim = UUID.randomUUID();
         var jobs =
                 db.queryForList(
