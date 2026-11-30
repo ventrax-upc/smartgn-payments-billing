@@ -260,6 +260,338 @@
         ]
       }
     },
+    "/api/v1/subscriptions/pro/sandbox": {
+      "get": {
+        "tags": [
+          "Subscriptions"
+        ],
+        "summary": "Get the Niubiz Sandbox availability",
+        "description": "Authenticated through IAM. Available in the Sandbox profile when Niubiz is enabled.",
+        "operationId": "sandboxCapability",
+        "responses": {
+          "200": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid IAM session."
+          },
+          "403": {
+            "description": "The operation requires the principal account."
+          },
+          "503": {
+            "description": "Niubiz Sandbox or the provider operation is unavailable."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      },
+      "post": {
+        "tags": [
+          "Subscriptions"
+        ],
+        "summary": "Create or resume the pending Sandbox Pro order",
+        "description": "Authenticated through IAM. Available in the Sandbox profile when Niubiz is enabled.",
+        "operationId": "startProSandbox",
+        "responses": {
+          "200": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid IAM session."
+          },
+          "403": {
+            "description": "The operation requires the principal account."
+          },
+          "503": {
+            "description": "Niubiz Sandbox or the provider operation is unavailable."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/subscriptions/pro/sandbox/{id}": {
+      "get": {
+        "tags": [
+          "Subscriptions"
+        ],
+        "summary": "Check the current status of an owned Sandbox Pro order",
+        "description": "Authenticated through IAM. Available in the Sandbox profile when Niubiz is enabled.",
+        "operationId": "proSandboxStatus",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid IAM session."
+          },
+          "403": {
+            "description": "The operation requires the principal account."
+          },
+          "503": {
+            "description": "Niubiz Sandbox or the provider operation is unavailable."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/subscriptions/pro/sandbox/{id}/session": {
+      "post": {
+        "tags": [
+          "Subscriptions"
+        ],
+        "summary": "Create the hosted payment session for an owned Sandbox Pro order",
+        "description": "Authenticated through IAM. Available in the Sandbox profile when Niubiz is enabled.",
+        "operationId": "proSandboxSession",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid IAM session."
+          },
+          "403": {
+            "description": "The operation requires the principal account."
+          },
+          "503": {
+            "description": "Niubiz Sandbox or the provider operation is unavailable."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/subscriptions/pro/sandbox/{id}/authorize": {
+      "post": {
+        "tags": [
+          "Subscriptions"
+        ],
+        "summary": "Authorize an owned Sandbox Pro order with a one-time token",
+        "description": "Authenticated through IAM. Available in the Sandbox profile when Niubiz is enabled.",
+        "operationId": "proSandboxAuthorize",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "transactionToken": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{16,200}$"
+                  }
+                },
+                "required": [
+                  "transactionToken"
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid IAM session."
+          },
+          "403": {
+            "description": "The operation requires the principal account."
+          },
+          "503": {
+            "description": "Niubiz Sandbox or the provider operation is unavailable."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/payment-methods/sandbox/session": {
+      "post": {
+        "tags": [
+          "Payment methods"
+        ],
+        "summary": "Start a Niubiz Sandbox card registration without authorizing a payment",
+        "description": "Authenticated through IAM. Available in the Sandbox profile when Niubiz is enabled.",
+        "operationId": "cardSandboxSession",
+        "responses": {
+          "200": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid IAM session."
+          },
+          "403": {
+            "description": "The operation requires the principal account."
+          },
+          "503": {
+            "description": "Niubiz Sandbox or the provider operation is unavailable."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/payment-methods/sandbox/{id}/register": {
+      "post": {
+        "tags": [
+          "Payment methods"
+        ],
+        "summary": "Verify and register a tokenized Sandbox card",
+        "description": "Authenticated through IAM. Available in the Sandbox profile when Niubiz is enabled.",
+        "operationId": "registerSandboxCard",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "transactionToken": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{16,200}$"
+                  }
+                },
+                "required": [
+                  "transactionToken"
+                ]
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Operation completed successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid IAM session."
+          },
+          "403": {
+            "description": "The operation requires the principal account."
+          },
+          "503": {
+            "description": "Niubiz Sandbox or the provider operation is unavailable."
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/subscriptions/pro": {
       "post": {
         "tags": [

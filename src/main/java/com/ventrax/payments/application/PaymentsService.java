@@ -246,6 +246,57 @@ public class PaymentsService {
         return publicOrder(order(id));
     }
 
+    @Transactional
+    public Map<String, Object> sandboxProOrder(IdentityPort.Account actor) {
+        UUID account = principal(actor);
+        lock(account.toString());
+        var subscription = entitlement(account);
+        if (!Boolean.TRUE.equals(subscription.get("installationCompleted")))
+            throw error(HttpStatus.CONFLICT, "Completed installation required");
+        if (Boolean.TRUE.equals(subscription.get("proActive")))
+            throw error(HttpStatus.CONFLICT, "Pro is already active");
+
+        var open = db.queryForList("""
+                SELECT * FROM payment_orders WHERE account_id=? AND reason='PRO'
+                AND status IN ('PENDING','UNKNOWN') ORDER BY created_at DESC LIMIT 1
+                """, account);
+        if (!open.isEmpty()) {
+            var order = open.getFirst();
+            if (!usesSandboxPro(order))
+                throw error(HttpStatus.CONFLICT, "Pro payment already pending");
+            return publicOrder(order);
+        }
+        var declined = db.queryForList("""
+                SELECT * FROM payment_orders WHERE account_id=? AND reason='PRO'
+                AND status='DECLINED' AND sandbox_pro AND amount=?
+                ORDER BY created_at DESC LIMIT 1
+                """, account, pro);
+        if (db.queryForList("SELECT id FROM payment_methods WHERE account_id=? AND active", account).isEmpty())
+            throw error(HttpStatus.CONFLICT, "Register a card before paying for Pro");
+        if (!declined.isEmpty()) return publicOrder(declined.getFirst());
+
+        UUID id = UUID.randomUUID();
+        db.update("""
+                INSERT INTO payment_orders(id,account_id,reason,amount,email,idempotency_key,fingerprint,sandbox_pro)
+                VALUES (?,?,'PRO',?,?,?,?,true)
+                """, id, account, pro, actor.email(), "sandbox-pro:" + id, hash(account + "|" + id));
+        line(id, "PRO_MONTHLY", pro);
+        com.ventrax.payments.configuration.Trace.audit(db, account, "PRO_REQUESTED", id);
+        return publicOrder(order(id));
+    }
+
+    static boolean usesSandboxPro(Map<String, Object> order) {
+        return "PRO".equals(order.get("reason"))
+                && Boolean.TRUE.equals(order.get("sandbox_pro"));
+    }
+
+    public Map<String, Object> sandboxProOrder(UUID id, IdentityPort.Account actor) {
+        var result = safeOrder(id, null, actor);
+        if (!usesSandboxPro(order(id)))
+            throw error(HttpStatus.NOT_FOUND, "Sandbox Pro order not found");
+        return result;
+    }
+
     public void requireSavedCardCharges() {
         if (!gateway.canChargeSavedCard())
             throw error(HttpStatus.SERVICE_UNAVAILABLE, "Niubiz saved-card charging is not configured");
@@ -293,7 +344,7 @@ public class PaymentsService {
         if ("PRO".equals(initial.get("reason"))) lock(initial.get("account_id").toString());
         lock(id.toString());
         var o = order(id);
-        if (Boolean.TRUE.equals(db.queryForObject(
+        if (usesSandboxPro(o) || Boolean.TRUE.equals(db.queryForObject(
                 "SELECT EXISTS (SELECT 1 FROM niubiz_sandbox_checkouts WHERE order_id=?)", Boolean.class, id))) {
             throw error(HttpStatus.CONFLICT, "This order uses Niubiz sandbox");
         }
@@ -303,9 +354,13 @@ public class PaymentsService {
 
     @Transactional
     public Map<String, Object> confirmSandbox(UUID id, PaymentGateway.Result result) {
+        var initial = order(id);
+        if ("PRO".equals(initial.get("reason"))) lock(initial.get("account_id").toString());
         lock(id.toString());
         var o = order(id);
-        if (!result.testMode() || !"INITIAL".equals(o.get("reason"))
+        boolean sandboxOrder = "INITIAL".equals(o.get("reason"))
+                || usesSandboxPro(o);
+        if (!result.testMode() || !sandboxOrder
                 || result.amount().compareTo((BigDecimal) o.get("amount")) != 0) {
             throw error(HttpStatus.CONFLICT, "Invalid sandbox checkout result");
         }
@@ -353,6 +408,9 @@ public class PaymentsService {
             if ("PRO".equals(o.get("reason"))) {
                 UUID account = (UUID) o.get("account_id");
                 lock(account.toString());
+                if (usesSandboxPro(o)) {
+                    db.update("UPDATE subscriptions SET auto_renew=false WHERE account_id=?", account);
+                }
                 var paid =
                         db.queryForList(
                                 "SELECT ends_at FROM subscription_periods WHERE account_id=? ORDER"

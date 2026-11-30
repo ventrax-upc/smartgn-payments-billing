@@ -27,6 +27,9 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @Profile("local | sandbox")
 public class NiubizSandbox {
+    // This Sandbox merchant requires a positive session amount for paycard.
+    // Card registration calls the tokenization endpoint, without payment authorization.
+    private static final BigDecimal CARD_SESSION_AMOUNT = new BigDecimal("1.00");
     private static final String ROOT = "https://apisandbox.vnforappstest.com";
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(4)).build();
     private final JdbcTemplate db;
@@ -35,8 +38,9 @@ public class NiubizSandbox {
     private final boolean enabled;
     private final String merchant;
     private final String basic;
+    private final TokenProtector tokens;
 
-    public NiubizSandbox(JdbcTemplate db, TransactionTemplate transactions, ObjectMapper json,
+    public NiubizSandbox(JdbcTemplate db, TransactionTemplate transactions, ObjectMapper json, TokenProtector tokens,
             @Value("${NIUBIZ_SANDBOX_ENABLED:false}") boolean enabled,
             @Value("${NIUBIZ_SANDBOX_MERCHANT:}") String merchant,
             @Value("${NIUBIZ_SANDBOX_USER:}") String user,
@@ -44,6 +48,7 @@ public class NiubizSandbox {
         this.db = db;
         this.transactions = transactions;
         this.json = json;
+        this.tokens = tokens;
         this.enabled = enabled;
         this.merchant = merchant;
         this.basic = "Basic " + Base64.getEncoder().encodeToString((user + ":" + password)
@@ -86,6 +91,77 @@ public class NiubizSandbox {
         }
         return Map.of("provider", "NIUBIZ_SANDBOX", "testMode", true, "sessionKey", key, "merchantId", merchant,
                 "purchaseNumber", numbers.getFirst().toString(), "amount", amount);
+    }
+
+    @Transactional
+    public Map<String, Object> cardSession(UUID account, String email) {
+        lock(account);
+        db.update("DELETE FROM niubiz_sandbox_card_sessions WHERE account_id=? AND expires_at<=now()", account);
+        var response = post("/api.ecommerce/v2/ecommerce/token/session/" + merchant, security(),
+                Map.of("amount", CARD_SESSION_AMOUNT, "channel", "paycard",
+                        "antifraud", Map.of("clientIp", "127.0.0.1", "merchantDefineData", Map.of("MDD4", email))));
+        String key = response.statusCode() == 200 ? json.readTree(response.body()).path("sessionKey").asText() : "";
+        if (key.isBlank())
+            throw PaymentsService.error(HttpStatus.SERVICE_UNAVAILABLE, "Niubiz card registration unavailable");
+        UUID id = UUID.randomUUID();
+        Long purchase = db.queryForObject("SELECT nextval('niubiz_sandbox_purchase_number')", Long.class);
+        db.update("""
+                INSERT INTO niubiz_sandbox_card_sessions(id,account_id,purchase_number,expires_at)
+                VALUES (?,?,?,now()+interval '10 minutes')
+                """, id, account, purchase);
+        return Map.of("id", id, "sessionKey", key, "merchantId", merchant, "channel", "paycard",
+                "purchaseNumber", purchase.toString(), "amount", CARD_SESSION_AMOUNT);
+    }
+
+    @Transactional
+    public Map<String, Object> registerCard(UUID account, UUID id, String transactionToken) {
+        lock(account);
+        var session = db.queryForList("""
+                SELECT purchase_number,method_id FROM niubiz_sandbox_card_sessions
+                WHERE id=? AND account_id=? AND expires_at>now() FOR UPDATE
+                """, id, account).stream().findFirst().orElseThrow(() ->
+                PaymentsService.error(HttpStatus.NOT_FOUND, "Start a new card registration"));
+        if (session.get("method_id") != null)
+            return Map.of("id", session.get("method_id"), "testMode", true);
+        if (db.update("INSERT INTO niubiz_sandbox_used_tokens(token_hash) VALUES (?) ON CONFLICT DO NOTHING",
+                fingerprint(transactionToken)) == 0)
+            throw PaymentsService.error(HttpStatus.CONFLICT, "Use a fresh Niubiz token");
+
+        var request = HttpRequest.newBuilder(URI.create(ROOT + "/api.ecommerce/v2/ecommerce/token/card/"
+                        + merchant + "/" + transactionToken))
+                .timeout(Duration.ofSeconds(8))
+                .header("Authorization", security())
+                .header("Content-Type", "application/json")
+                .GET().build();
+        var response = send(request);
+        var data = json.readTree(response.body());
+        var order = data.path("order");
+        String registered = data.path("token").path("token").asText();
+        if (response.statusCode() != 200 || data.path("errorCode").asInt(-1) != 0
+                || !"000".equals(order.path("actionCode").asText())
+                || !session.get("purchase_number").toString().equals(order.path("purchaseNumber").asText())
+                || !transactionToken.equals(order.path("transactionToken").asText())
+                || !registered.matches("[A-Za-z0-9_-]{8,200}") || registered.equals(transactionToken))
+            throw PaymentsService.error(HttpStatus.UNPROCESSABLE_ENTITY, "Niubiz did not validate the card");
+
+        String masked = data.path("dataMap").path("CARD").asText(order.path("card").asText());
+        String lastFour = masked.matches("[0-9*Xx -]*[*Xx][0-9*Xx -]*[0-9]{4}")
+                ? masked.substring(masked.length() - 4) : "----";
+        String token = "niubiz-sandbox:" + registered;
+        String hash = PaymentsService.hash(token);
+        UUID candidate = UUID.randomUUID();
+        db.update("""
+                INSERT INTO payment_methods(id,account_id,protected_token,token_hash,brand,last_four)
+                VALUES (?,?,?,?,?,?) ON CONFLICT (token_hash) DO NOTHING
+                """, candidate, account, tokens.protect(token), hash, "NIUBIZ", lastFour);
+        var existing = db.queryForList("SELECT id,account_id FROM payment_methods WHERE token_hash=?", hash).getFirst();
+        if (!account.equals(existing.get("account_id")))
+            throw PaymentsService.error(HttpStatus.CONFLICT, "Card already registered to another account");
+        UUID method = (UUID) existing.get("id");
+        db.update("UPDATE payment_methods SET active=true WHERE id=?", method);
+        db.update("UPDATE niubiz_sandbox_card_sessions SET method_id=? WHERE id=?", method, id);
+        com.ventrax.payments.configuration.Trace.audit(db, account, "CARD_REGISTERED", method);
+        return Map.of("id", method, "testMode", true);
     }
 
     public Map<String, Object> authorize(UUID id, Map<String, Object> order, String token, PaymentsService payments) {
@@ -158,7 +234,7 @@ public class NiubizSandbox {
     }
 
     private String status(UUID id) {
-        return db.queryForObject("SELECT status FROM payment_orders WHERE id=? AND reason='INITIAL'", String.class, id);
+        return db.queryForObject("SELECT status FROM payment_orders WHERE id=? AND (reason='INITIAL' OR (reason='PRO' AND sandbox_pro))", String.class, id);
     }
 
     private String security() {
