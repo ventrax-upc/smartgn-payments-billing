@@ -247,7 +247,7 @@ public class PaymentsService {
     }
 
     @Transactional
-    public Map<String, Object> sandboxProOrder(IdentityPort.Account actor) {
+    public Map<String, Object> sandboxProOrder(IdentityPort.Account actor, boolean requireRegisteredCard) {
         UUID account = principal(actor);
         lock(account.toString());
         var subscription = entitlement(account);
@@ -271,7 +271,8 @@ public class PaymentsService {
                 AND status='DECLINED' AND sandbox_pro AND amount=?
                 ORDER BY created_at DESC LIMIT 1
                 """, account, pro);
-        if (db.queryForList("SELECT id FROM payment_methods WHERE account_id=? AND active", account).isEmpty())
+        if (requireRegisteredCard && db.queryForList(
+                "SELECT id FROM payment_methods WHERE account_id=? AND active", account).isEmpty())
             throw error(HttpStatus.CONFLICT, "Register a card before paying for Pro");
         if (!declined.isEmpty()) return publicOrder(declined.getFirst());
 

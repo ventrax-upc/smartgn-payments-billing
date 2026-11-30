@@ -131,17 +131,22 @@ class DatabaseTest {
         var tx = new org.springframework.transaction.support.TransactionTemplate(
                 new org.springframework.jdbc.datasource.DataSourceTransactionManager(db.getDataSource()));
         assertThrows(org.springframework.web.server.ResponseStatusException.class,
-                () -> tx.execute(status -> service.sandboxProOrder(actor)));
+                () -> tx.execute(status -> service.sandboxProOrder(actor, true)));
         db.update("INSERT INTO subscriptions(account_id,installed_at) VALUES (?,now())", account);
         assertThrows(org.springframework.web.server.ResponseStatusException.class,
-                () -> tx.execute(status -> service.sandboxProOrder(actor)));
+                () -> tx.execute(status -> service.sandboxProOrder(actor, true)));
+        tx.executeWithoutResult(status -> {
+            assertEquals("PENDING", service.sandboxProOrder(actor, false).get("status"));
+            status.setRollbackOnly();
+        });
         db.update("""
                 INSERT INTO payment_methods(id,account_id,protected_token,token_hash,brand,last_four)
                 VALUES (?,?,?,?,?,?)
                 """, UUID.randomUUID(), account, "test-only", account.toString(), "NIUBIZ", "8059");
-        var order = tx.execute(status -> service.sandboxProOrder(actor));
+        var order = tx.execute(status -> service.sandboxProOrder(actor, true));
         UUID id = (UUID) order.get("id");
-        assertEquals(id, tx.execute(status -> service.sandboxProOrder(actor)).get("id"));
+        assertEquals(id, tx.execute(status -> service.sandboxProOrder(actor, true)).get("id"));
+        assertEquals(id, tx.execute(status -> service.sandboxProOrder(actor, false)).get("id"));
         var other = new com.ventrax.payments.application.IdentityPort.Account(
                 UUID.randomUUID(), "other@example.test", "USER", "PRINCIPAL", "ACTIVE");
         assertThrows(org.springframework.web.server.ResponseStatusException.class,
@@ -151,7 +156,7 @@ class DatabaseTest {
         assertEquals("DECLINED", tx.execute(status -> service.confirmSandbox(id, decline)).get("status"));
         assertEquals(false, service.entitlement(account).get("proActive"));
         assertEquals(0, db.queryForObject("SELECT count(*) FROM billing_documents WHERE order_id=?", Integer.class, id));
-        assertEquals(id, tx.execute(status -> service.sandboxProOrder(actor)).get("id"));
+        assertEquals(id, tx.execute(status -> service.sandboxProOrder(actor, true)).get("id"));
         var approval = new com.ventrax.payments.application.PaymentGateway.Result(
                 "test-approve-" + id, "CONFIRMED", amount, true);
         // The provider session resets a final decline before submitting another authorization.

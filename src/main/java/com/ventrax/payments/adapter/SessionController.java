@@ -57,13 +57,13 @@ public class SessionController {
 
     @GetMapping("/api/v1/subscriptions/pro/sandbox")
     public Map<String, Boolean> sandboxCapability() {
-        return Map.of("enabled", sandbox.enabled());
+        return Map.of("enabled", sandbox.enabled(), "cardEnrollmentEnabled", sandbox.cardEnrollmentEnabled());
     }
 
     @PostMapping("/api/v1/subscriptions/pro/sandbox")
     public Object startProSandbox(@RequestAttribute("actor") IdentityPort.Account actor) {
         requireSandbox();
-        return service.sandboxProOrder(actor);
+        return service.sandboxProOrder(actor, sandbox.cardEnrollmentEnabled());
     }
 
     @GetMapping("/api/v1/subscriptions/pro/sandbox/{id}")
@@ -87,15 +87,20 @@ public class SessionController {
 
     @PostMapping("/api/v1/payment-methods/sandbox/session")
     public Object cardSandboxSession(@RequestAttribute("actor") IdentityPort.Account actor) {
-        requireSandbox();
+        requireCardEnrollment();
         return sandbox.cardSession(service.principal(actor), actor.email());
     }
 
     @PostMapping("/api/v1/payment-methods/sandbox/{id}/register")
     public Object registerSandboxCard(@RequestAttribute("actor") IdentityPort.Account actor, @PathVariable UUID id,
             @jakarta.validation.Valid @RequestBody Authorization body) {
-        requireSandbox();
+        requireCardEnrollment();
         return sandbox.registerCard(service.principal(actor), id, body.transactionToken());
+    }
+
+    private void requireCardEnrollment() {
+        if (!sandbox.cardEnrollmentEnabled())
+            throw PaymentsService.error(HttpStatus.SERVICE_UNAVAILABLE, "The Niubiz Sandbox merchant does not support saving cards");
     }
 
     private void requireSandbox() {
