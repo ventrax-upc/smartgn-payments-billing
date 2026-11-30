@@ -36,12 +36,14 @@ public class NiubizSandbox {
     private final TransactionTemplate transactions;
     private final ObjectMapper json;
     private final boolean enabled;
+    private final boolean cardEnrollmentEnabled;
     private final String merchant;
     private final String basic;
     private final TokenProtector tokens;
 
     public NiubizSandbox(JdbcTemplate db, TransactionTemplate transactions, ObjectMapper json, TokenProtector tokens,
             @Value("${NIUBIZ_SANDBOX_ENABLED:false}") boolean enabled,
+            @Value("${NIUBIZ_SANDBOX_CARD_ENROLLMENT_ENABLED:false}") boolean cardEnrollmentEnabled,
             @Value("${NIUBIZ_SANDBOX_MERCHANT:}") String merchant,
             @Value("${NIUBIZ_SANDBOX_USER:}") String user,
             @Value("${NIUBIZ_SANDBOX_PASSWORD:}") String password) {
@@ -50,6 +52,7 @@ public class NiubizSandbox {
         this.json = json;
         this.tokens = tokens;
         this.enabled = enabled;
+        this.cardEnrollmentEnabled = enabled && cardEnrollmentEnabled;
         this.merchant = merchant;
         this.basic = "Basic " + Base64.getEncoder().encodeToString((user + ":" + password)
                 .getBytes(StandardCharsets.UTF_8));
@@ -59,6 +62,10 @@ public class NiubizSandbox {
 
     public boolean enabled() {
         return enabled;
+    }
+
+    public boolean cardEnrollmentEnabled() {
+        return cardEnrollmentEnabled;
     }
 
     @Transactional
