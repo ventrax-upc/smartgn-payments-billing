@@ -49,6 +49,87 @@
     }
   ],
   "paths": {
+    "/api/v1/payment-methods/sandbox/simulated": {
+      "post": {
+        "tags": [
+          "Payment methods"
+        ],
+        "summary": "Save a simulated card reference",
+        "description": "Authenticated principal. Available only for the configured Sandbox demo.",
+        "operationId": "saveSimulatedCard",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "lastFour": {
+                    "type": "string",
+                    "pattern": "^[0-9]{4}$"
+                  },
+                  "approvedFixture": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "lastFour"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Simulated result"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
+    "/api/v1/subscriptions/pro/sandbox/simulated": {
+      "post": {
+        "tags": [
+          "Subscriptions"
+        ],
+        "summary": "Complete a simulated first Pro payment",
+        "description": "Authenticated principal. Available only for the configured Sandbox demo.",
+        "operationId": "paySimulatedPro",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "paymentMethodId": {
+                    "type": "string",
+                    "format": "uuid"
+                  }
+                },
+                "required": [
+                  "paymentMethodId"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Simulated result"
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ]
+      }
+    },
     "/api/v1/payment-methods/{id}/default": {
       "put": {
         "tags": [

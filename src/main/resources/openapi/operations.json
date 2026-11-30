@@ -14,6 +14,24 @@
   },
   "operations": [
     {
+      "method": "POST",
+      "path": "/api/v1/payment-methods/sandbox/simulated",
+      "tag": "Payment methods",
+      "summary": "Save a simulated card reference",
+      "description": "Authenticated principal. Available only for the configured Sandbox demo.",
+      "success": 200,
+      "security": "bearerAuth"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/subscriptions/pro/sandbox/simulated",
+      "tag": "Subscriptions",
+      "summary": "Complete a simulated first Pro payment",
+      "description": "Authenticated principal. Available only for the configured Sandbox demo.",
+      "success": 200,
+      "security": "bearerAuth"
+    },
+    {
       "method": "GET",
       "path": "/api/v1/subscriptions/pro/sandbox",
       "tag": "Subscriptions",

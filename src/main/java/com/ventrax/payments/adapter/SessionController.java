@@ -98,6 +98,33 @@ public class SessionController {
         return sandbox.registerCard(service.principal(actor), id, body.transactionToken());
     }
 
+    public record SimulatedCard(
+            @jakarta.validation.constraints.NotNull
+            @jakarta.validation.constraints.Pattern(regexp = "[0-9]{4}") String lastFour,
+            boolean approvedFixture) {}
+
+    public record SimulatedPayment(@jakarta.validation.constraints.NotNull UUID paymentMethodId) {}
+
+    @PostMapping("/api/v1/payment-methods/sandbox/simulated")
+    public Object saveSimulatedCard(@RequestAttribute("actor") IdentityPort.Account actor,
+            @jakarta.validation.Valid @RequestBody SimulatedCard body) {
+        requireSimulatedCards();
+        return sandbox.saveSimulatedCard(service.principal(actor), body.lastFour(), body.approvedFixture());
+    }
+
+    @PostMapping("/api/v1/subscriptions/pro/sandbox/simulated")
+    public Object paySimulatedPro(@RequestAttribute("actor") IdentityPort.Account actor,
+            @jakarta.validation.Valid @RequestBody SimulatedPayment body) {
+        requireSimulatedCards();
+        return service.paySimulatedPro(actor, body.paymentMethodId());
+    }
+
+    private void requireSimulatedCards() {
+        requireSandbox();
+        if (sandbox.cardEnrollmentEnabled())
+            throw PaymentsService.error(HttpStatus.CONFLICT, "Use the provider card registration");
+    }
+
     private void requireCardEnrollment() {
         if (!sandbox.cardEnrollmentEnabled())
             throw PaymentsService.error(HttpStatus.SERVICE_UNAVAILABLE, "The Niubiz Sandbox merchant does not support saving cards");

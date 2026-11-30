@@ -286,6 +286,31 @@ public class PaymentsService {
         return publicOrder(order(id));
     }
 
+    public static final String SIMULATED_APPROVED_CARD = "DEMO_VISA";
+    public static final String SIMULATED_DECLINED_CARD = "DEMO_TEST";
+
+    @Transactional
+    public Map<String, Object> paySimulatedPro(IdentityPort.Account actor, UUID method) {
+        UUID account = principal(actor);
+        lock(account.toString());
+        var card = db.queryForList("""
+                SELECT brand FROM payment_methods
+                WHERE id=? AND account_id=? AND active AND brand IN (?,?)
+                """, method, account, SIMULATED_APPROVED_CARD, SIMULATED_DECLINED_CARD)
+                .stream().findFirst().orElseThrow(() -> error(HttpStatus.NOT_FOUND, "Simulated card not found"));
+        UUID id = (UUID) sandboxProOrder(actor, false).get("id");
+        lock(id.toString());
+        var order = order(id);
+        if ("UNKNOWN".equals(order.get("status")) || Boolean.TRUE.equals(db.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM niubiz_sandbox_checkouts WHERE order_id=? AND token_hash IS NOT NULL "
+                        + "AND (SELECT status FROM payment_orders WHERE id=?) <> 'DECLINED')",
+                Boolean.class, id, id)))
+            throw error(HttpStatus.CONFLICT, "Check the pending Niubiz payment first");
+        String status = SIMULATED_APPROVED_CARD.equals(card.get("brand")) ? "CONFIRMED" : "DECLINED";
+        return confirmSandbox(id, new PaymentGateway.Result(
+                "smartgn-simulated:" + UUID.randomUUID(), status, (BigDecimal) order.get("amount"), true));
+    }
+
     static boolean usesSandboxPro(Map<String, Object> order) {
         return "PRO".equals(order.get("reason"))
                 && Boolean.TRUE.equals(order.get("sandbox_pro"));
