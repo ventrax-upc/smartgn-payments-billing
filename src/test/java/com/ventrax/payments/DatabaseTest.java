@@ -170,6 +170,41 @@ class DatabaseTest {
     }
 
     @Test
+    void onlyTheApprovedDemoCardActivatesPro() {
+        UUID account = UUID.randomUUID();
+        var service = new com.ventrax.payments.application.PaymentsService(
+                db, new com.ventrax.payments.adapter.UnavailablePaymentGateway(),
+                "http://127.0.0.1:1", "x".repeat(40),
+                new java.math.BigDecimal("200.00"), new java.math.BigDecimal("50.00"),
+                new java.math.BigDecimal("35.00"));
+        var actor = new com.ventrax.payments.application.IdentityPort.Account(
+                account, "principal@example.test", "USER", "PRINCIPAL", "ACTIVE");
+        var tx = new org.springframework.transaction.support.TransactionTemplate(
+                new org.springframework.jdbc.datasource.DataSourceTransactionManager(db.getDataSource()));
+        UUID rejected = UUID.randomUUID();
+        UUID approved = UUID.randomUUID();
+        db.update("INSERT INTO subscriptions(account_id,installed_at) VALUES (?,now())", account);
+        for (var method : List.of(rejected, approved)) {
+            db.update("""
+                    INSERT INTO payment_methods(id,account_id,protected_token,token_hash,brand,last_four)
+                    VALUES (?,?,?,?,?,?)
+                    """, method, account, "test-only", method.toString(),
+                    method.equals(approved) ? service.SIMULATED_APPROVED_CARD : service.SIMULATED_DECLINED_CARD,
+                    method.equals(approved) ? "8059" : "9058");
+        }
+        var failure = tx.execute(status -> service.paySimulatedPro(actor, rejected));
+        UUID order = (UUID) failure.get("id");
+        assertEquals("DECLINED", failure.get("status"));
+        assertEquals(false, service.entitlement(account).get("proActive"));
+        assertEquals(0, db.queryForObject("SELECT count(*) FROM billing_documents WHERE order_id=?", Integer.class, order));
+        var success = tx.execute(status -> service.paySimulatedPro(actor, approved));
+        assertEquals(order, success.get("id"));
+        assertEquals("CONFIRMED", success.get("status"));
+        assertEquals(true, service.entitlement(account).get("proActive"));
+        assertEquals(1, db.queryForObject("SELECT count(*) FROM billing_documents WHERE order_id=? AND test_mode", Integer.class, order));
+    }
+
+    @Test
     void unverifiedPaymentCannotSucceed() {
         var gateway = new com.ventrax.payments.adapter.LocalPaymentGateway(db);
         UUID order = UUID.randomUUID();

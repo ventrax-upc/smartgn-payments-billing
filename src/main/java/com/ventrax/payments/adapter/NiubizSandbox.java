@@ -101,6 +101,20 @@ public class NiubizSandbox {
     }
 
     @Transactional
+    public Map<String, Object> saveSimulatedCard(UUID account, String lastFour, boolean approvedFixture) {
+        lock(account);
+        String brand = approvedFixture && "8059".equals(lastFour)
+                ? PaymentsService.SIMULATED_APPROVED_CARD : PaymentsService.SIMULATED_DECLINED_CARD;
+        UUID id = UUID.randomUUID();
+        String token = "smartgn-demo:" + id;
+        db.update("""
+                INSERT INTO payment_methods(id,account_id,protected_token,token_hash,brand,last_four)
+                VALUES (?,?,?,?,?,?)
+                """, id, account, tokens.protect(token), PaymentsService.hash(token), brand, lastFour);
+        return Map.of("id", id, "testMode", true);
+    }
+
+    @Transactional
     public Map<String, Object> cardSession(UUID account, String email) {
         lock(account);
         db.update("DELETE FROM niubiz_sandbox_card_sessions WHERE account_id=? AND expires_at<=now()", account);
