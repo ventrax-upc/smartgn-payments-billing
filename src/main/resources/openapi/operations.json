@@ -14,6 +14,69 @@
   },
   "operations": [
     {
+      "method": "GET",
+      "path": "/api/v1/subscriptions/pro/sandbox",
+      "tag": "Subscriptions",
+      "summary": "Get the Niubiz Sandbox availability",
+      "description": "Authenticated through IAM. Available in the Sandbox profile when Niubiz is enabled.",
+      "success": 200,
+      "security": "bearerAuth"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/subscriptions/pro/sandbox",
+      "tag": "Subscriptions",
+      "summary": "Create or resume the pending Sandbox Pro order",
+      "description": "Authenticated through IAM. Available in the Sandbox profile when Niubiz is enabled.",
+      "success": 200,
+      "security": "bearerAuth"
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/subscriptions/pro/sandbox/{id}",
+      "tag": "Subscriptions",
+      "summary": "Check the current status of an owned Sandbox Pro order",
+      "description": "Authenticated through IAM. Available in the Sandbox profile when Niubiz is enabled.",
+      "success": 200,
+      "security": "bearerAuth"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/subscriptions/pro/sandbox/{id}/session",
+      "tag": "Subscriptions",
+      "summary": "Create the hosted payment session for an owned Sandbox Pro order",
+      "description": "Authenticated through IAM. Available in the Sandbox profile when Niubiz is enabled.",
+      "success": 200,
+      "security": "bearerAuth"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/subscriptions/pro/sandbox/{id}/authorize",
+      "tag": "Subscriptions",
+      "summary": "Authorize an owned Sandbox Pro order with a one-time token",
+      "description": "Authenticated through IAM. Available in the Sandbox profile when Niubiz is enabled.",
+      "success": 200,
+      "security": "bearerAuth"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/payment-methods/sandbox/session",
+      "tag": "Payment methods",
+      "summary": "Start a Niubiz Sandbox card registration without authorizing a payment",
+      "description": "Authenticated through IAM. Available in the Sandbox profile when Niubiz is enabled.",
+      "success": 200,
+      "security": "bearerAuth"
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/payment-methods/sandbox/{id}/register",
+      "tag": "Payment methods",
+      "summary": "Verify and register a tokenized Sandbox card",
+      "description": "Authenticated through IAM. Available in the Sandbox profile when Niubiz is enabled.",
+      "success": 200,
+      "security": "bearerAuth"
+    },
+    {
       "method": "POST",
       "path": "/api/v1/checkout/orders",
       "tag": "Checkout",
