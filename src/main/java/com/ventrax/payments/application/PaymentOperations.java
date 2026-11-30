@@ -30,6 +30,7 @@ public class PaymentOperations {
         if (!a.equals(o.get("account_id")))
             throw PaymentsService.error(HttpStatus.FORBIDDEN, "Order is not owned");
         if ("CONFIRMED".equals(o.get("status"))) return payments.safeOrder(order, null, actor);
+        rejectSandboxOrder(o);
         payments.requireSavedCardCharges();
         if (db.queryForList(
                         "SELECT id FROM payment_methods WHERE id=? AND account_id=? AND active",
@@ -67,6 +68,7 @@ public class PaymentOperations {
         var o = payments.order(order);
         if (!a.equals(o.get("account_id")))
             throw PaymentsService.error(HttpStatus.FORBIDDEN, "Order is not owned");
+        rejectSandboxOrder(o);
         payments.requireSavedCardCharges();
         var jobs = db.queryForList("SELECT * FROM payment_jobs WHERE order_id=?", order);
         UUID operation =
@@ -98,6 +100,11 @@ public class PaymentOperations {
                 "UPDATE payment_orders SET status='PENDING',method_id=? WHERE id=?", method, order);
         Trace.audit(db, a, "PAYMENT_RETRY_REQUESTED", order);
         return Map.of("operationId", operation, "status", "PENDING");
+    }
+
+    private static void rejectSandboxOrder(Map<String, Object> order) {
+        if (PaymentsService.usesSandboxPro(order))
+            throw PaymentsService.error(HttpStatus.CONFLICT, "Use the Niubiz Sandbox checkout for this order");
     }
 
     public String token(UUID method) {

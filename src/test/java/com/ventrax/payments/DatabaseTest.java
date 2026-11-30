@@ -119,6 +119,52 @@ class DatabaseTest {
     }
 
     @Test
+    void sandboxProNeedsInstallationAndCardAndOnlyApprovalCreatesThePeriodAndReceipt() {
+        UUID account = UUID.randomUUID();
+        var amount = new java.math.BigDecimal("35.00");
+        var service = new com.ventrax.payments.application.PaymentsService(
+                db, new com.ventrax.payments.adapter.UnavailablePaymentGateway(),
+                "http://127.0.0.1:1", "x".repeat(40),
+                new java.math.BigDecimal("200.00"), new java.math.BigDecimal("50.00"), amount);
+        var actor = new com.ventrax.payments.application.IdentityPort.Account(
+                account, "principal@example.test", "USER", "PRINCIPAL", "ACTIVE");
+        var tx = new org.springframework.transaction.support.TransactionTemplate(
+                new org.springframework.jdbc.datasource.DataSourceTransactionManager(db.getDataSource()));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> tx.execute(status -> service.sandboxProOrder(actor)));
+        db.update("INSERT INTO subscriptions(account_id,installed_at) VALUES (?,now())", account);
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> tx.execute(status -> service.sandboxProOrder(actor)));
+        db.update("""
+                INSERT INTO payment_methods(id,account_id,protected_token,token_hash,brand,last_four)
+                VALUES (?,?,?,?,?,?)
+                """, UUID.randomUUID(), account, "test-only", account.toString(), "NIUBIZ", "8059");
+        var order = tx.execute(status -> service.sandboxProOrder(actor));
+        UUID id = (UUID) order.get("id");
+        assertEquals(id, tx.execute(status -> service.sandboxProOrder(actor)).get("id"));
+        var other = new com.ventrax.payments.application.IdentityPort.Account(
+                UUID.randomUUID(), "other@example.test", "USER", "PRINCIPAL", "ACTIVE");
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,
+                () -> service.sandboxProOrder(id, other));
+        var decline = new com.ventrax.payments.application.PaymentGateway.Result(
+                "test-decline-" + id, "DECLINED", amount, true);
+        assertEquals("DECLINED", tx.execute(status -> service.confirmSandbox(id, decline)).get("status"));
+        assertEquals(false, service.entitlement(account).get("proActive"));
+        assertEquals(0, db.queryForObject("SELECT count(*) FROM billing_documents WHERE order_id=?", Integer.class, id));
+        assertEquals(id, tx.execute(status -> service.sandboxProOrder(actor)).get("id"));
+        var approval = new com.ventrax.payments.application.PaymentGateway.Result(
+                "test-approve-" + id, "CONFIRMED", amount, true);
+        // The provider session resets a final decline before submitting another authorization.
+        db.update("UPDATE payment_orders SET status='UNKNOWN' WHERE id=?", id);
+        for (int retry = 0; retry < 2; retry++)
+            assertEquals("CONFIRMED", tx.execute(status -> service.confirmSandbox(id, approval)).get("status"));
+        assertEquals(true, service.entitlement(account).get("proActive"));
+        assertEquals(false, service.entitlement(account).get("autoRenew"));
+        assertEquals(1, db.queryForObject("SELECT count(*) FROM subscription_periods WHERE order_id=?", Integer.class, id));
+        assertEquals(1, db.queryForObject("SELECT count(*) FROM billing_documents WHERE order_id=? AND test_mode", Integer.class, id));
+    }
+
+    @Test
     void unverifiedPaymentCannotSucceed() {
         var gateway = new com.ventrax.payments.adapter.LocalPaymentGateway(db);
         UUID order = UUID.randomUUID();
@@ -143,7 +189,7 @@ class DatabaseTest {
     @Test
     void migrationCreatesIndependentSchema() {
         assertEquals(
-                7,
+                8,
                 db.queryForObject(
                         "SELECT count(*) FROM billing.flyway_schema_history WHERE success AND"
                                 + " version IS NOT NULL",

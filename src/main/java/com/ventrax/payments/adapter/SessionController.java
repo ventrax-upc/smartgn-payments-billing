@@ -55,6 +55,54 @@ public class SessionController {
             @jakarta.validation.constraints.NotBlank
             @jakarta.validation.constraints.Pattern(regexp = "[A-Za-z0-9_-]{16,200}") String transactionToken) {}
 
+    @GetMapping("/api/v1/subscriptions/pro/sandbox")
+    public Map<String, Boolean> sandboxCapability() {
+        return Map.of("enabled", sandbox.enabled());
+    }
+
+    @PostMapping("/api/v1/subscriptions/pro/sandbox")
+    public Object startProSandbox(@RequestAttribute("actor") IdentityPort.Account actor) {
+        requireSandbox();
+        return service.sandboxProOrder(actor);
+    }
+
+    @GetMapping("/api/v1/subscriptions/pro/sandbox/{id}")
+    public Object proSandboxStatus(@RequestAttribute("actor") IdentityPort.Account actor, @PathVariable UUID id) {
+        requireSandbox();
+        return service.sandboxProOrder(id, actor);
+    }
+
+    @PostMapping("/api/v1/subscriptions/pro/sandbox/{id}/session")
+    public Object proSandboxSession(@RequestAttribute("actor") IdentityPort.Account actor, @PathVariable UUID id) {
+        requireSandbox();
+        return sandbox.session(id, service.sandboxProOrder(id, actor));
+    }
+
+    @PostMapping("/api/v1/subscriptions/pro/sandbox/{id}/authorize")
+    public Object proSandboxAuthorize(@RequestAttribute("actor") IdentityPort.Account actor, @PathVariable UUID id,
+            @jakarta.validation.Valid @RequestBody Authorization body) {
+        requireSandbox();
+        return sandbox.authorize(id, service.sandboxProOrder(id, actor), body.transactionToken(), service);
+    }
+
+    @PostMapping("/api/v1/payment-methods/sandbox/session")
+    public Object cardSandboxSession(@RequestAttribute("actor") IdentityPort.Account actor) {
+        requireSandbox();
+        return sandbox.cardSession(service.principal(actor), actor.email());
+    }
+
+    @PostMapping("/api/v1/payment-methods/sandbox/{id}/register")
+    public Object registerSandboxCard(@RequestAttribute("actor") IdentityPort.Account actor, @PathVariable UUID id,
+            @jakarta.validation.Valid @RequestBody Authorization body) {
+        requireSandbox();
+        return sandbox.registerCard(service.principal(actor), id, body.transactionToken());
+    }
+
+    private void requireSandbox() {
+        if (!sandbox.enabled())
+            throw PaymentsService.error(HttpStatus.SERVICE_UNAVAILABLE, "Niubiz sandbox is disabled");
+    }
+
     @PostMapping("/api/v1/checkout/orders/{id}/sandbox-authorizations")
     public Object authorize(@PathVariable UUID id, @RequestHeader("X-Checkout-Secret") String secret,
             @jakarta.validation.Valid @RequestBody Authorization body) {
